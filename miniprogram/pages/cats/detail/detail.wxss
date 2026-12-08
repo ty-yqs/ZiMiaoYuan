@@ -527,3 +527,50 @@
   background: #ddd;
   color: #999;
 }
+
+/* ==================== 猫猫人格入口 ==================== */
+.talk-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 28rpx;
+}
+
+.talk-left {
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+
+.talk-avatar {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: #EEF7F2;
+  font-size: 32rpx;
+  line-height: 64rpx;
+  text-align: center;
+  margin-right: 20rpx;
+}
+
+.talk-texts {
+  display: flex;
+  flex-direction: column;
+}
+
+.talk-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.talk-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #999999;
+}
+
+.talk-arrow {
+  font-size: 36rpx;
+  color: #C7C7C7;
+}

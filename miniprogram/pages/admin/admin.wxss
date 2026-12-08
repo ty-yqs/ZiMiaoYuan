@@ -378,3 +378,182 @@
   background: #ddd;
   color: #999;
 }
+
+/* ==================== AI 用量面板 ==================== */
+.ai-panel {
+  padding: 24rpx;
+}
+
+.ai-cards {
+  display: flex;
+  gap: 16rpx;
+}
+
+.ai-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28rpx 12rpx;
+  background: #FFFFFF;
+  border-radius: 16rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+}
+
+.ai-num {
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #5C9E82;
+}
+
+.ai-label {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #999999;
+}
+
+.ai-section-title {
+  margin: 32rpx 0 16rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #3D3D3D;
+}
+
+.ai-day-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 10rpx 0;
+}
+
+.ai-day-label {
+  width: 170rpx;
+  font-size: 22rpx;
+  color: #888888;
+  flex-shrink: 0;
+}
+
+.ai-day-bar-track {
+  flex: 1;
+  height: 14rpx;
+  background: #F2F2EE;
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.ai-day-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #A8DCC2, #7EC8A8);
+  border-radius: 999rpx;
+}
+
+.ai-day-meta {
+  width: 190rpx;
+  text-align: right;
+  font-size: 20rpx;
+  color: #AAAAAA;
+  flex-shrink: 0;
+}
+
+.ai-scene {
+  display: flex;
+  justify-content: space-between;
+  padding: 14rpx 20rpx;
+  margin-bottom: 10rpx;
+  background: #FFFFFF;
+  border-radius: 12rpx;
+  font-size: 24rpx;
+}
+
+.ai-scene-name {
+  color: #3D3D3D;
+}
+
+.ai-scene-meta {
+  color: #999999;
+  font-size: 22rpx;
+}
+
+.ai-empty {
+  padding: 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #BBBBBB;
+}
+
+.ai-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  padding: 60rpx 0;
+  font-size: 26rpx;
+  color: #999999;
+}
+
+.ai-refresh {
+  padding: 12rpx 32rpx;
+  border-radius: 999rpx;
+  background: #EEF7F2;
+  color: #5C9E82;
+  font-size: 24rpx;
+}
+
+.ai-refresh.full {
+  margin-top: 32rpx;
+  text-align: center;
+}
+
+.ai-hint {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 20rpx;
+  color: #C7C7C7;
+  line-height: 1.6;
+}
+
+/* ---------- 部署体检 ---------- */
+.ai-health {
+  margin-top: 12rpx;
+  padding: 20rpx 24rpx;
+  background: #FFFDF8;
+  border-radius: 20rpx;
+}
+
+.ai-health-summary {
+  font-size: 26rpx;
+  font-weight: 600;
+  padding: 12rpx 0 16rpx;
+}
+
+.ai-health-summary.ok { color: #4A8F6E; }
+.ai-health-summary.warn { color: #C97B2E; }
+
+.ai-health-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  padding: 10rpx 0;
+  border-top: 1rpx solid #F1E9DC;
+}
+
+.ai-health-mark {
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.ai-health-mark.ok { color: #4A8F6E; }
+.ai-health-mark.bad { color: #C0504D; }
+
+.ai-health-name {
+  flex: 0 0 210rpx;
+  font-size: 24rpx;
+  color: #2E2A26;
+}
+
+.ai-health-detail {
+  flex: 1;
+  font-size: 22rpx;
+  color: #8A8276;
+  line-height: 1.5;
+}

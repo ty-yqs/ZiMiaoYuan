@@ -14,7 +14,9 @@
     "pages/stats/stats",
     "pages/login/login",
     "pages/about/about",
-    "pages/article/article"
+    "pages/article/article",
+    "pages/ai/chat/chat",
+    "pages/ai/poster/poster"
   ],
   "window": {
     "backgroundColor": "#FFF8EC",

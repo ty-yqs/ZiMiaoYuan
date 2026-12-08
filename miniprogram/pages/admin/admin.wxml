@@ -286,6 +286,76 @@
         <text class="loading-text">加载中...</text>
       </view>
     </van-tab>
+    <!-- ==================== AI 用量面板 ==================== -->
+    <van-tab title="AI 面板" wx:if="{{aiOpen}}">
+      <view class="ai-panel">
+        <view class="tab-loading" wx:if="{{aiStatsLoading}}">
+          <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
+          <text class="loading-text">统计中...</text>
+        </view>
+
+        <view class="ai-error" wx:elif="{{aiStatsError}}">
+          <text>{{aiStatsError}}</text>
+          <view class="ai-refresh" bind:tap="onRefreshAiStats">重试</view>
+        </view>
+
+        <block wx:elif="{{aiStats}}">
+          <!-- 今日概览 -->
+          <view class="ai-cards">
+            <view class="ai-card">
+              <text class="ai-num">{{aiStats.today.calls || 0}}</text>
+              <text class="ai-label">今日调用</text>
+            </view>
+            <view class="ai-card">
+              <text class="ai-num">{{aiStats.today.cachePct || 0}}%</text>
+              <text class="ai-label">缓存命中</text>
+            </view>
+            <view class="ai-card">
+              <text class="ai-num">¥{{aiStats.today.costCny || 0}}</text>
+              <text class="ai-label">今日花费</text>
+            </view>
+          </view>
+
+          <!-- 7 天趋势 -->
+          <view class="ai-section-title">近 7 天</view>
+          <view class="ai-days">
+            <view class="ai-day-row" wx:for="{{aiStats.days}}" wx:key="day">
+              <text class="ai-day-label">{{item.day}}</text>
+              <view class="ai-day-bar-track">
+                <view class="ai-day-bar" style="width: {{item.calls > 10 ? 100 : item.calls * 10}}%"></view>
+              </view>
+              <text class="ai-day-meta">{{item.calls}} 次 · ¥{{item.costCny}}</text>
+            </view>
+            <view class="ai-empty" wx:if="{{!aiStats.days.length}}">还没有数据</view>
+          </view>
+
+          <!-- 场景分布 -->
+          <view class="ai-section-title">按场景</view>
+          <view class="ai-scenes">
+            <view class="ai-scene" wx:for="{{aiStats.scenes}}" wx:key="scene">
+              <text class="ai-scene-name">{{item.scene}}</text>
+              <text class="ai-scene-meta">{{item.calls}} 次 · ¥{{item.costCny}}</text>
+            </view>
+            <view class="ai-empty" wx:if="{{!aiStats.scenes.length}}">还没有数据</view>
+          </view>
+
+          <view class="ai-refresh full" bind:tap="onRefreshAiStats">刷新数据</view>
+
+          <view class="ai-section-title">部署体检</view>
+          <view class="ai-refresh full" bind:tap="onAiHealth">{{aiHealthLoading ? '检查中…' : '运行体检'}}</view>
+          <view class="ai-health" wx:if="{{aiHealth}}">
+            <view class="ai-health-summary {{aiHealth.ok ? 'ok' : 'warn'}}">{{aiHealth.summary}}</view>
+            <view class="ai-health-row" wx:for="{{aiHealth.checks}}" wx:key="name">
+              <text class="ai-health-mark {{item.ok ? 'ok' : 'bad'}}">{{item.ok ? '✓' : '✗'}}</text>
+              <text class="ai-health-name">{{item.name}}</text>
+              <text class="ai-health-detail">{{item.detail}}</text>
+            </view>
+          </view>
+          <text class="ai-hint">成本按官方价目表估算，峰谷时段自动折算；缓存命中率来自 prompt_cache_hit_tokens</text>
+        </block>
+      </view>
+    </van-tab>
+
   </van-tabs>
 
 </view>

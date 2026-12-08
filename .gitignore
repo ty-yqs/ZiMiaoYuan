@@ -26,3 +26,18 @@ project.private.config.json
 .cloudbase/
 
 web-admin/dist
+# 环境变量与密钥（禁止提交）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 由 scripts/sync-ai-common.js 生成的公共库副本
+cloudfunctions/*/lib/
+
+# 评估用的本地数据快照（含真实档案，不进仓库）
+.cache/
+
+docs/
+scripts/

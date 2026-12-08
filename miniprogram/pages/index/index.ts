@@ -27,6 +27,8 @@ Page({
     showPoster: true,
 
     // 快捷入口（发现猫咪入口受全局开关控制，加载设置后动态插入）
+    // AI 总开关关闭时，猫探长入口整块消失（默认先不显示，等设置回来再决定）
+    aiOpen: false,
     quickEntries: [
       { icon: '📊', label: '数据统计', url: ROUTES.STATS },
     ],
@@ -75,13 +77,17 @@ Page({
 
   /** 加载功能开关，控制「发现猫咪」快捷入口是否显示 */
   async loadSettings() {
-    const res = await apiGetSettings();
+    // 用 fresh 请求：管理员关掉 AI 后，「猫探长」入口要立刻消失，
+    // 不能因为会话缓存还留在首页上被人点到
+    const res = await apiGetSettings({ fresh: true });
     if (res.code === 0 && res.data) {
+      const aiOpen = res.data.aiOpen !== false;
       const base = [{ icon: '📊', label: '数据统计', url: ROUTES.STATS }];
-      const quickEntries = res.data.uploadOpen === true
-        ? [{ icon: '📸', label: '发现猫咪', url: ROUTES.UPLOAD }, ...base]
-        : base;
-      this.setData({ quickEntries });
+      let quickEntries = aiOpen ? [{ icon: '🐾', label: '猫探长', url: ROUTES.AI_CHAT }, ...base] : base;
+      if (res.data.uploadOpen === true) {
+        quickEntries = [{ icon: '📸', label: '发现猫咪', url: ROUTES.UPLOAD }, ...quickEntries];
+      }
+      this.setData({ aiOpen, quickEntries });
     }
   },
 

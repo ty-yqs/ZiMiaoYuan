@@ -1,0 +1,93 @@
+<view class="poster-page">
+
+  <!-- AI 开关校验中：只显示加载态，不露出任何 AI 相关内容 -->
+  <view class="gate-loading" wx:if="{{!aiReady}}">
+    <view class="gate-spinner" />
+    <text class="gate-text">加载中…</text>
+  </view>
+
+  <block wx:else>
+    <!-- 顶部说明 -->
+    <view class="head-card">
+      <text class="head-title">{{catName || '这只猫'}}的领养海报</text>
+      <text class="head-sub" wx:if="{{checking}}">正在看看之前画过没有…</text>
+      <text class="head-sub" wx:elif="{{fromCache}}">这张海报之前已经画好了 · 可直接保存</text>
+      <text class="head-sub" wx:else>AI 手绘风格插画 · 大约需要 1 分钟</text>
+    </view>
+
+    <!-- 展示区 -->
+    <view class="stage">
+      <!-- 首屏先确认有没有现成海报，确认完再决定显示什么 -->
+      <view class="placeholder" wx:if="{{checking}}">
+        <view class="spinner" />
+        <text class="ph-text">正在确认…</text>
+        <text class="ph-note">先看看这张海报是不是已经画好了</text>
+      </view>
+
+      <view class="placeholder" wx:elif="{{status === 'idle'}}">
+        <text class="ph-icon">🎨</text>
+        <text class="ph-text">点下面的按钮，让猫探长画一张</text>
+        <text class="ph-note">同一只猫 10 分钟内不会重复生成</text>
+      </view>
+
+      <view class="placeholder" wx:elif="{{status === 'queued' || status === 'running'}}">
+        <view class="spinner" />
+        <text class="ph-text">猫探长正在画…</text>
+        <text class="ph-note">已等待 {{elapsed}} 秒 · 可以退出去干别的，画完回来还能看到</text>
+        <view class="progress-track">
+          <view class="progress-bar" style="width: {{progress > 20 ? progress : 20}}%"></view>
+        </view>
+      </view>
+
+      <view class="placeholder" wx:elif="{{status === 'failed'}}">
+        <text class="ph-icon">😿</text>
+        <text class="ph-text">这次没画成</text>
+        <text class="ph-note">{{errMsg}}</text>
+      </view>
+
+      <view class="result" wx:else>
+        <image
+          class="poster-img"
+          src="{{composedPath || fileId}}"
+          mode="widthFix"
+          bind:tap="onPreview"
+          show-menu-by-longpress
+        />
+        <text class="ai-label" wx:if="{{composing}}">正在排版文字…</text>
+        <text class="ai-label" wx:else>插画由 AI 生成 · 文字由紫喵园排版</text>
+      </view>
+    </view>
+
+    <!-- 操作区 -->
+    <view class="actions">
+      <!-- 确认中：既不给"生成"，也不给其它入口，避免重复建任务 -->
+      <block wx:if="{{checking}}">
+        <view class="btn disabled">正在确认，请稍候…</view>
+      </block>
+
+      <block wx:elif="{{status === 'done'}}">
+        <view class="btn primary" bind:tap="onSave">保存到相册</view>
+        <!-- 画好的海报不提供重新生成入口：想看新的，等 90 天后再来 -->
+        <view class="btn ghost" bind:tap="onGoChat">跟它聊两句</view>
+      </block>
+
+      <block wx:elif="{{status === 'failed'}}">
+        <view class="btn primary" bind:tap="onRegenerate">重新生成</view>
+        <view class="btn ghost" bind:tap="onGoChat">先去聊聊它</view>
+      </block>
+
+      <block wx:elif="{{status === 'idle'}}">
+        <view class="btn primary" bind:tap="onGenerate">生成领养海报</view>
+      </block>
+
+      <block wx:else>
+        <view class="btn disabled">正在生成，请稍候…</view>
+      </block>
+    </view>
+
+    <!-- 离屏画布：AI 插画 + 文字排版合成用，不显示给用户 -->
+    <canvas type="2d" id="posterCanvas" class="poster-canvas" />
+
+    <text class="foot">海报文案与排版由小程序完成，图像由智谱 GLM-Image 生成</text>
+  </block>
+</view>

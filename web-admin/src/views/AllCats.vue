@@ -113,6 +113,27 @@
             placeholder="猫咪的性格、故事、出没地点等"
           />
         </el-form-item>
+        <el-form-item label="头像">
+          <div class="avatar-row">
+            <CloudImage
+              v-if="editForm.avatar"
+              :file-id="editForm.avatar"
+              width="72px"
+              height="72px"
+              fit="cover"
+            />
+            <div v-else class="avatar-empty">未设置</div>
+            <div class="avatar-side">
+              <el-button size="small" type="primary" plain @click="openAvatarPicker">
+                设置头像
+              </el-button>
+              <div class="avatar-hint">
+                选这张猫的哪张照片作为头像；头像会显示在首页卡片和列表里
+              </div>
+            </div>
+          </div>
+        </el-form-item>
+
         <el-form-item label="照片">
           <div class="photo-grid">
             <div v-for="(p, i) in editForm.photos" :key="p" class="photo-box">
@@ -142,6 +163,46 @@
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="onSaveEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 设置头像：从这只猫的照片里挑一张，或者现传一张 -->
+    <el-dialog v-model="avatarVisible" title="设置头像" width="560px" append-to-body>
+      <div class="avatar-picker-tip">
+        点选一张照片作为头像。上传新图片会自动加入照片列表并选中。
+      </div>
+
+      <div class="avatar-picker">
+        <div
+          v-for="p in editForm.photos"
+          :key="p"
+          class="avatar-candidate"
+          :class="{ active: avatarPick === p }"
+          @click="avatarPick = p"
+        >
+          <CloudImage :file-id="p" width="96px" height="96px" fit="cover" />
+          <div v-if="avatarPick === p" class="avatar-check">✓</div>
+        </div>
+
+        <div class="avatar-upload" @click="triggerAvatarUpload">
+          <span class="add-plus">+</span>
+          <span class="add-text">上传新图</span>
+        </div>
+      </div>
+
+      <input
+        ref="avatarInput"
+        type="file"
+        accept="image/*"
+        class="hidden-input"
+        @change="onAvatarFileChange"
+      />
+
+      <template #footer>
+        <el-button @click="avatarVisible = false">取消</el-button>
+        <el-button type="primary" :disabled="!avatarPick" @click="confirmAvatar">
+          设为头像
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -174,7 +235,11 @@ const saving = ref(false);
 const editId = ref('');
 const fileInput = ref<HTMLInputElement>();
 const editAvatar = ref(''); // 原始头像 fileID，用于判断是否需要同步更新
+const avatarVisible = ref(false);
+const avatarPick = ref('');
+const avatarInput = ref<HTMLInputElement>();
 const editForm = reactive({
+  avatar: '',
   cat_name: '',
   color: '',
   gender: 'unknown',
@@ -235,6 +300,7 @@ function onEdit(cat: any) {
   editForm.vaccinated = !!cat.health?.vaccinated;
   editForm.description = cat.description || '';
   editForm.photos = [...(cat.photos || [])];
+  editForm.avatar = cat.avatar || '';
   editAvatar.value = cat.avatar || '';
   editVisible.value = true;
 }
@@ -277,7 +343,49 @@ async function onDownloadPhotos(cat: any) {
 }
 
 function removePhoto(i: number) {
+  const removed = editForm.photos[i];
   editForm.photos.splice(i, 1);
+  // 删掉的正好是头像 → 头像清空，保存时会回落到第一张
+  if (removed && editForm.avatar === removed) editForm.avatar = '';
+}
+
+// ==================== 设置头像 ====================
+
+function openAvatarPicker() {
+  avatarPick.value = editForm.avatar || editForm.photos[0] || '';
+  avatarVisible.value = true;
+}
+
+function triggerAvatarUpload() {
+  avatarInput.value?.click();
+}
+
+async function onAvatarFileChange(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = (input.files || [])[0];
+  input.value = '';
+  if (!file) return;
+
+  try {
+    const fileId = await uploadImage(file);
+    if (!fileId) {
+      ElMessage.error('上传失败：没有拿到文件 ID');
+      return;
+    }
+    // 新图自动进照片列表并选中，保存后一起生效
+    editForm.photos.push(fileId);
+    avatarPick.value = fileId;
+    ElMessage.success('已上传，点「设为头像」生效');
+  } catch (err: any) {
+    ElMessage.error('上传失败：' + (err?.message || '未知错误'));
+  }
+}
+
+function confirmAvatar() {
+  if (!avatarPick.value) return;
+  editForm.avatar = avatarPick.value;
+  avatarVisible.value = false;
+  ElMessage.success('头像已选中，记得点「保存」');
 }
 
 function triggerUpload() {
@@ -316,8 +424,11 @@ async function onSaveEdit() {
       photos: editForm.photos,
     };
 
-    // 若原头像不在新照片列表里（被删除/更换），头像回落到第一张
-    if (!editForm.photos.includes(editAvatar.value)) {
+    // 头像：显式选过就用选的那张；没选过（或那张被删了）回落到第一张
+    const picked = editForm.avatar;
+    if (picked && editForm.photos.includes(picked)) {
+      updates.avatar = picked;
+    } else {
       updates.avatar = editForm.photos[0] || '';
     }
 
@@ -422,5 +533,89 @@ load();
 }
 .hidden-input {
   display: none;
+}
+
+/* ==================== 头像设置 ==================== */
+.avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.avatar-empty {
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
+  background: #f5f7fa;
+  color: #a8abb2;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.avatar-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.avatar-hint {
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 300px;
+}
+.avatar-picker-tip {
+  color: #606266;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.avatar-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.avatar-candidate {
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  line-height: 0;
+  transition: border-color 0.15s;
+}
+.avatar-candidate:hover {
+  border-color: #a0cfff;
+}
+.avatar-candidate.active {
+  border-color: #409eff;
+}
+.avatar-check {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #409eff;
+  color: #fff;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+.avatar-upload {
+  width: 96px;
+  height: 96px;
+  border: 1px dashed #c0c4cc;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #999;
+}
+.avatar-upload:hover {
+  border-color: #409eff;
+  color: #409eff;
 }
 </style>

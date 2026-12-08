@@ -46,6 +46,15 @@
           <span class="hint">开启后允许点击星星进行评分，关闭后星星点击无反应</span>
         </el-form-item>
 
+        <el-divider content-position="left">AI 功能</el-divider>
+        <el-form-item label="启用猫探长 AI">
+          <el-switch v-model="form.aiOpen" :disabled="loading" />
+          <span class="hint">
+            关闭后，小程序的「猫探长」对话、拍照建档、语音、领养海报入口全部隐藏，
+            云函数也会拒绝调用（已生成的海报仍可查看）
+          </span>
+        </el-form-item>
+
         <el-divider content-position="left">发布入口</el-divider>
         <el-form-item label="显示发现猫咪入口">
           <el-switch v-model="form.uploadOpen" :disabled="loading" />
@@ -77,6 +86,7 @@ const form = reactive({
   ratingOpen: true,
   ratingPublicOpen: true,
   uploadOpen: true,
+  aiOpen: true,
 });
 
 async function load() {
@@ -91,6 +101,7 @@ async function load() {
       ratingOpen: boolean;
       ratingPublicOpen: boolean;
       uploadOpen: boolean;
+      aiOpen: boolean;
     }>('manageSettings', { action: 'get' });
     if (res.code === 0 && res.data) {
       form.feedOpen = res.data.feedOpen !== false;
@@ -101,6 +112,7 @@ async function load() {
       form.ratingOpen = res.data.ratingOpen !== false;
       form.ratingPublicOpen = res.data.ratingPublicOpen !== false;
       form.uploadOpen = res.data.uploadOpen !== false;
+      form.aiOpen = res.data.aiOpen !== false;
     } else {
       ElMessage.error(res.message || '加载失败');
     }
@@ -125,6 +137,7 @@ async function onSave() {
       ratingOpen: form.ratingOpen,
       ratingPublicOpen: form.ratingPublicOpen,
       uploadOpen: form.uploadOpen,
+      aiOpen: form.aiOpen,
     });
     if (res.code === 0) {
       ElMessage.success(res.message || '设置已保存');

@@ -70,6 +70,7 @@ exports.main = async (event, context) => {
     const detailActionsOpen = settings.detailActionsOpen !== false;
     const ratingOpen = settings.ratingOpen !== false;
     const ratingPublicOpen = settings.ratingPublicOpen !== false;
+    const aiOpen = settings.aiOpen !== false;
 
     // 查询关联的发现记录（按时间倒序，仅展示审核通过的）
     const _ = cloud.database().command;
@@ -168,7 +169,7 @@ exports.main = async (event, context) => {
       recordCount: records.length,
       myRating,
       relationships,
-      settings: { recordsOpen, notesOpen, detailActionsOpen, ratingOpen, ratingPublicOpen },
+      settings: { recordsOpen, notesOpen, detailActionsOpen, ratingOpen, ratingPublicOpen, aiOpen },
     });
 
   } catch (err) {

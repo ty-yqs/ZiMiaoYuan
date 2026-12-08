@@ -6,6 +6,7 @@
     "moduleResolution": "node",
     "lib": ["ES2020"],
     "types": ["miniprogram-api-typings"],
+    "typeRoots": ["./miniprogram/node_modules"],
     "baseUrl": "./miniprogram",
     "paths": {
       "@utils/*": ["utils/*"],

@@ -34,6 +34,48 @@
     </view>
   </view>
 
+  <!-- ==================== 猫探长 AI 预填 ==================== -->
+  <view class="card ai-card" wx:if="{{!targetCatId && aiOpen}}">
+    <view class="ai-head">
+      <text class="ai-title">✨ 猫探长帮你填表</text>
+      <text class="ai-sub">拍一张猫照，自动识别毛色、性别、年龄与健康状态</text>
+    </view>
+
+    <view class="ai-btn {{aiLoading ? 'loading' : ''}}" bind:tap="onAiPrefill">
+      <text wx:if="{{aiLoading}}">识别中…</text>
+      <text wx:elif="{{photos.length === 0}}">先选一张照片</text>
+      <text wx:elif="{{aiApplied}}">重新识别</text>
+      <text wx:else>开始识别</text>
+    </view>
+
+    <view class="ai-error" wx:if="{{aiError}}">
+      <text>{{aiError}}</text>
+    </view>
+
+    <view class="ai-dup" wx:if="{{aiDup}}">
+      <text class="ai-dup-title">🔍 {{aiDup.visual && aiDup.visual.same ? '照片看起来就是这一只' : '可能已经建过档'}}</text>
+      <text class="ai-dup-text">{{aiDup.reason}}</text>
+      <view class="ai-dup-seeds" wx:if="{{aiDup.visual && aiDup.visual.seeds.length}}">
+        <text class="ai-dup-seed" wx:for="{{aiDup.visual.seeds}}" wx:key="*this">· {{item}}</text>
+      </view>
+      <text
+        class="ai-dup-link"
+        wx:if="{{aiDup.catId}}"
+        data-catid="{{aiDup.catId}}"
+        catch:tap="onOpenDupCat"
+      >查看「{{aiDup.catName || '该档案'}}」 →</text>
+    </view>
+
+    <view class="ai-tags" wx:if="{{aiApplied}}">
+      <text class="ai-tag">{{aiHint.color}}</text>
+      <text class="ai-tag">{{aiHint.gender}}</text>
+      <text class="ai-tag">{{aiHint.age}}</text>
+      <text class="ai-tag">{{aiHint.health}}</text>
+    </view>
+    <text class="ai-health-reason" wx:if="{{aiApplied && aiHint.healthReason}}">判断依据：{{aiHint.healthReason}}</text>
+    <text class="ai-disclaimer" wx:if="{{aiApplied}}">AI 只填了有把握的字段，其余请自己选；结果仅供参考</text>
+  </view>
+
   <!-- ==================== 猫咪信息表单 ==================== -->
   <view class="card" wx:if="{{!targetCatId}}">
     <view class="section-title">猫咪信息</view>

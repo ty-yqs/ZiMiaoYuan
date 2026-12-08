@@ -1,0 +1,82 @@
+<!-- 猫探长对话页 -->
+<view class="chat-page">
+
+  <!-- AI 开关校验中：只显示加载态，不露出任何 AI 相关内容 -->
+  <view class="gate-loading" wx:if="{{!aiReady}}">
+    <view class="gate-spinner" />
+    <text class="gate-text">加载中…</text>
+  </view>
+
+  <block wx:else>
+    <!-- ============ 工具条（只有一个思考过程开关） ============ -->
+    <view class="toolbar">
+      <text class="toolbar-toggle" bind:tap="onToggleReasoning">{{showReasoning ? '收起思考过程' : '显示思考过程'}}</text>
+    </view>
+
+    <!-- ============ 消息区 ============ -->
+    <scroll-view
+      class="msg-scroll"
+      scroll-y
+      scroll-into-view="{{scrollInto}}"
+      scroll-with-animation
+      enhanced
+      show-scrollbar="{{false}}"
+    >
+      <view
+        class="msg-row {{item.role}}"
+        id="msg-{{item.id}}"
+        wx:for="{{messages}}"
+        wx:key="id"
+      >
+        <view class="bubble {{item.role}}">
+          <text wx:if="{{item.text}}" class="bubble-text">{{item.text}}</text>
+          <view wx:elif="{{item.role === 'assistant'}}" class="typing">
+            <text class="typing-text">{{mode === 'persona' ? (catName || '猫猫') + '正在思考' : '猫探长正在想'}}</text>
+            <text class="dot">.</text><text class="dot">.</text><text class="dot">.</text>
+          </view>
+        </view>
+
+        <!-- 工具轨迹与推理过程 -->
+        <view class="tools" wx:if="{{showReasoning && item.tools.length}}">
+          <text class="tools-label">工具调用</text>
+          <text class="tool-item {{t.ok ? 'ok' : 'fail'}}" wx:for="{{item.tools}}" wx:for-item="t" wx:key="id">
+            {{t.ok ? '✓' : '✕'}} {{t.name}}
+          </text>
+        </view>
+        <view class="reasoning" wx:if="{{showReasoning && item.reasoning}}">
+          <text class="reasoning-label">思考过程</text>
+          <text class="reasoning-text">{{item.reasoning}}</text>
+        </view>
+
+        <!-- 消息元信息：点数字同样切换思考过程显示 -->
+        <view class="msg-meta" wx:if="{{item.role === 'assistant' && item.text}}">
+          <text class="meta-btn" wx:if="{{item.tools.length}}" bind:tap="onToggleReasoning">{{item.tools.length}} 次查询</text>
+          <text class="meta-tag" wx:if="{{item.degraded}}">简化回答</text>
+        </view>
+      </view>
+
+      <view class="scroll-bottom" />
+    </scroll-view>
+
+    <!-- ============ 输入区 ============ -->
+    <view class="composer">
+      <view class="input-row">
+        <input
+          class="input"
+          value="{{input}}"
+          placeholder="{{mode === 'persona' ? '和猫猫说点什么…' : '问猫探长…'}}"
+          placeholder-class="input-placeholder"
+          confirm-type="send"
+          bind:input="onInput"
+          bind:confirm="onSend"
+          disabled="{{sending}}"
+        />
+        <view class="send-btn {{sending || !input ? 'disabled' : ''}}" bind:tap="onSend">
+          <text>{{sending ? '…' : '发送'}}</text>
+        </view>
+      </view>
+
+      <text class="foot-note">AI 生成内容仅供参考</text>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,10 @@
+{
+  "name": "aiVision",
+  "version": "1.0.0",
+  "description": "猫探长 - 猫咪照片结构化识别与查重",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3",
+    "undici": "^5.28.4"
+  }
+}

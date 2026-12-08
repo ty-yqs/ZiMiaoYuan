@@ -8,8 +8,11 @@
  * - 保存到数据库
  */
 import { apiAddCat, apiUploadRecord, apiGetSettings } from '../../utils/api';
+import { aiVisionPrefill } from '../../utils/aiApi';
 import { showToast, showLoading, hideLoading, chooseImage, requireProfile } from '../../utils/util';
 const config = require('../../config/index');
+const { buildPrefillPatch } = require('../../utils/aiPrefill');
+const { ROUTES } = require('../../utils/constants');
 const app = getApp<IAppOption>();
 
 // 审核结果通知模板ID
@@ -20,6 +23,16 @@ Page({
     // 是否为已有猫咪添加记录
     targetCatId: '',
     maxPhotos: 3,
+
+    // ===== 猫探长 AI 预填 =====
+    aiLoading: false,        // 识别进行中
+    aiApplied: false,        // 本次是否已成功填入
+    aiOpen: false,           // AI 总开关（关闭时整张卡片隐藏）
+    aiError: '',             // 失败/非猫提示
+    aiDup: null as null | { catId?: string; catName?: string; reason: string },
+    aiHint: {} as Record<string, string>,   // 置信度与理由（展示用）
+    aiPrefillFileId: '',     // 已上传的图（复用以避免重复上传）
+    aiPrefillSource: '',     // 对应本地临时路径
 
     // 表单数据
     photos: [] as string[],           // 临时文件路径
@@ -62,6 +75,7 @@ Page({
   async checkSubmitPermission() {
     const res = await apiGetSettings();
     if (res.code !== 0 || !res.data) return;
+    this.setData({ aiOpen: res.data.aiOpen !== false });
     const isRecord = !!this.data.targetCatId;
     const allowed = isRecord
       ? res.data.recordsOpen === true
@@ -217,6 +231,86 @@ Page({
     } finally {
       this.setData({ submitting: false });
     }
+  },
+
+  // ============ 猫探长 AI 预填 ============
+
+  /** 调用 AI 识别第一张照片并回填表单 */
+  async onAiPrefill() {
+    if (this.data.aiLoading) return;
+
+    if (!this.data.photos.length) {
+      showToast('请先选择一张猫咪照片');
+      return;
+    }
+
+    const source = this.data.photos[0];
+    this.setData({ aiLoading: true, aiError: '' });
+    showLoading('猫探长识别中…');
+
+    try {
+      // 同一张图复用已上传的 fileID，避免重复占用存储
+      let fileId = '';
+      if (this.data.aiPrefillSource === source && this.data.aiPrefillFileId) {
+        fileId = this.data.aiPrefillFileId;
+      } else {
+        let localPath = source;
+        try {
+          const compressed = await wx.compressImage({ src: source, quality: 80 });
+          localPath = compressed.tempFilePath;
+        } catch (e) {
+          // 压缩失败就用原图
+        }
+        const cloudPath = `${config.STORAGE_PREFIX.RECORD_PHOTO}ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const up = await wx.cloud.uploadFile({ cloudPath, filePath: localPath });
+        fileId = up.fileID;
+      }
+
+      const res = await aiVisionPrefill({ imageFileId: fileId, mode: 'draft' });
+
+      if (res.code !== 0 || !res.data) {
+        this.setData({ aiError: res.message || '识别失败，请手动填写' });
+        return;
+      }
+
+      const data = res.data;
+
+      // 明确识别不到猫
+      if (data.isCat === false) {
+        this.setData({ aiError: data.message || '照片里好像没有猫' });
+        return;
+      }
+
+      // 映射逻辑抽在 utils/aiPrefill.js：可单测，且不会因为页面改动而悄悄变
+      const patch = {
+        ...buildPrefillPatch(data, { description: this.data.description }),
+        aiPrefillFileId: fileId,
+        aiPrefillSource: source,
+      };
+
+      this.setData(patch);
+      const low: string[] = patch.lowFields || [];
+      // 低置信度的字段现在不会自动填，所以要明确告诉用户"没帮你填"，
+      // 否则他会以为 AI 漏了或者自己漏看了
+      if (low.length) {
+        showToast(`已填好有把握的字段；${low.join('、')}没帮我填，请自己选`);
+      } else {
+        showToast('已自动填入，请核对');
+      }
+    } catch (err: any) {
+      console.error('[Upload] AI 预填失败:', err);
+      this.setData({ aiError: '识别失败，先手动填一下也可以' });
+    } finally {
+      hideLoading();
+      this.setData({ aiLoading: false });
+    }
+  },
+
+  /** 查看 AI 提示的疑似重复档案 */
+  onOpenDupCat(e: WechatMiniprogram.TouchEvent) {
+    const { catid } = e.currentTarget.dataset;
+    if (!catid) return;
+    wx.navigateTo({ url: `${ROUTES.CAT_DETAIL}?id=${catid}` });
   },
 
   // ============ 健康状态 ============

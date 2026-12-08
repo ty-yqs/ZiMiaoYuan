@@ -1,0 +1,9 @@
+{
+  "name": "aiPosterQr",
+  "version": "1.0.0",
+  "description": "生成领养海报用的小程序码（失败时退回静态二维码）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -167,6 +167,58 @@
       "name": "uploadRecord",
       "runtime": "Nodejs20.19",
       "installDependency": true
+    },
+    {
+      "name": "aiGateway",
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "timeout": 30,
+      "memorySize": 256
+    },
+    {
+      "name": "aiVision",
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "timeout": 30,
+      "memorySize": 256
+    },
+    {
+      "name": "aiAgent",
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "timeout": 60,
+      "memorySize": 512
+    },
+    {
+      "name": "aiTaskCreate",
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "timeout": 20,
+      "memorySize": 256
+    },
+    {
+      "name": "aiTaskStatus",
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "timeout": 15,
+      "memorySize": 256
+    },
+    {
+      "name": "aiTaskWorker",
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "timeout": 180,
+      "memorySize": 512
+    },
+    {
+      "name": "managePosters",
+      "runtime": "Nodejs20.19",
+      "installDependency": true
+    },
+    {
+      "name": "aiPosterQr",
+      "runtime": "Nodejs20.19",
+      "installDependency": true
     }
   ]
 }

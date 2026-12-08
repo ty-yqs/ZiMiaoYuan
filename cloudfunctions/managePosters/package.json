@@ -1,0 +1,9 @@
+{
+  "name": "managePosters",
+  "version": "1.0.0",
+  "description": "管理员管理 AI 领养海报（列表 / 删除）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

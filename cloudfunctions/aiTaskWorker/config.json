@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "openapi": []
+  },
+  "timeout": 180,
+  "memorySize": 512,
+  "triggers": [
+    {
+      "name": "aiTaskTick",
+      "type": "timer",
+      "config": "0 */1 * * * * *"
+    }
+  ]
+}

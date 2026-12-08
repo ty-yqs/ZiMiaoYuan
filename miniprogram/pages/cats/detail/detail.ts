@@ -7,6 +7,7 @@ import { apiGetCatDetail, apiAdminUpdateCat, apiUploadRecord, apiRateCat } from 
 import { formatDate, showToast, showLoading, hideLoading, requireProfile } from '../../../utils/util';
 import { ROUTES } from '../../../utils/constants';
 import { getCachedImageUrls } from '../../../utils/imageCache';
+import { resolveCatId } from '../../../utils/scene';
 
 const app = getApp<IAppOption>();
 
@@ -62,16 +63,25 @@ Page({
     ratingOpen: false,
     // 公开评分：开关关闭时星星点击无反应
     ratingPublicOpen: false,
+    // AI 总开关：关闭时「跟它聊两句」「生成领养海报」两张卡片都不显示
+    aiOpen: false,
   },
 
   onLoad(options: Record<string, string>) {
     wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage'] });
     this.setData({ isAdmin: app.globalData.isAdmin });
 
-    const { catId } = options;
+    // 小程序码不会带 ?catId=，它把参数塞进 scene；
+    // 普通二维码扫码进来则是 q=<URL>。三种入口都要能落地。
+    const catId = resolveCatId(options);
     if (catId) {
       this.setData({ catId });
       this.loadCatDetail();
+    } else if (options.scene || options.q) {
+      // 扫了一个没带猫咪信息的码：别停在空白错误页，带用户去猫列表
+      showToast('这个码没带猫咪信息，先看看全部猫咪');
+      setTimeout(() => wx.redirectTo({ url: ROUTES.CAT_LIST }), 900);
+      this.setData({ error: '正在跳转到猫咪列表…', loading: false });
     } else {
       this.setData({ error: '猫咪不存在', loading: false });
     }
@@ -98,6 +108,7 @@ Page({
       const detailActionsOpen = settings ? settings.detailActionsOpen !== false : true;
       const ratingOpen = settings ? settings.ratingOpen !== false : false;
       const ratingPublicOpen = settings ? settings.ratingPublicOpen !== false : false;
+      const aiOpen = settings ? settings.aiOpen !== false : false;
 
       // 年龄段中文映射
       const AGE_LABEL_MAP: Record<string, string> = {
@@ -138,6 +149,7 @@ Page({
         detailActionsOpen,
         ratingOpen,
         ratingPublicOpen,
+        aiOpen,
         loading: false,
       });
 
@@ -353,6 +365,24 @@ Page({
   },
 
   /** 分享 */
+  /** 生成领养海报 */
+  onMakePoster() {
+    const { catId } = this.data;
+    if (!catId) return;
+    const cat: any = this.data.cat || {};
+    const name = cat.cat_name ? encodeURIComponent(cat.cat_name) : '';
+    wx.navigateTo({ url: `${ROUTES.AI_POSTER}?catId=${catId}&catName=${name}` });
+  },
+
+  /** 进入猫猫人格对话 */
+  onTalkToCat() {
+    const { catId } = this.data;
+    if (!catId) return;
+    const cat: any = this.data.cat || {};
+    const name = cat.cat_name ? encodeURIComponent(cat.cat_name) : '';
+    wx.navigateTo({ url: `${ROUTES.AI_CHAT}?catId=${catId}&catName=${name}` });
+  },
+
   onShareAppMessage() {
     const { cat } = this.data;
     return {

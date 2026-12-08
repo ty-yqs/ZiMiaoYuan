@@ -8,6 +8,8 @@
  * - 删除错误数据
  */
 import { apiGetCats, apiAdminUpdateCat, apiGetPendingEdits, apiGetPendingRecords, apiReviewRecord } from '../../utils/api';
+import { aiStats, aiHealth } from '../../utils/aiApi';
+import { apiGetSettings } from '../../utils/api';
 import { showToast, showConfirm } from '../../utils/util';
 import { getCachedImageUrls } from '../../utils/imageCache';
 const config = require('../../config/index');
@@ -49,6 +51,22 @@ Page({
     rejectReason: '',
     rejectReasonValid: false,
     error: '',
+
+    // AI 面板
+    aiStats: null as any,
+    aiStatsLoading: false,
+    aiStatsError: '',
+    aiOpen: false,
+    aiHealth: null as any,
+    aiHealthLoading: false,
+  },
+
+  /** AI 总开关：关闭时连管理后台的 AI 面板也不显示 */
+  async loadAiSwitch() {
+    const res = await apiGetSettings();
+    if (res.code === 0 && res.data) {
+      this.setData({ aiOpen: res.data.aiOpen !== false });
+    }
   },
 
   onLoad() {
@@ -63,6 +81,7 @@ Page({
       return;
     }
     this.setData({ isAdmin: true });
+    this.loadAiSwitch();
     this.loadData();
   },
 
@@ -510,7 +529,56 @@ Page({
 
   /** Tab 切换 */
   onTabChange(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ activeTab: e.detail.index || e.detail.name });
+    const index = Number(e.detail.index) || 0;
+    this.setData({ activeTab: index });
+    // AI 面板是第 5 个 tab，按需加载，避免管理员每次进后台都多发一次聚合查询
+    if (index === 4 && !this.data.aiStats && !this.data.aiStatsLoading) {
+      this.loadAiStats();
+    }
+  },
+
+  /** 加载 AI 用量面板 */
+  async loadAiStats() {
+    this.setData({ aiStatsLoading: true, aiStatsError: '' });
+    try {
+      const res = await aiStats();
+      if (res.code === 0 && res.data) {
+        const stats = res.data;
+        // 后端返回的是 0-1 的小数，这里统一转成百分比，避免前端各算各的
+        if (stats.today) {
+          stats.today.cachePct = Math.round(Number(stats.today.cacheHitRate || 0) * 100);
+        }
+        this.setData({ aiStats: stats, aiStatsLoading: false });
+      } else {
+        this.setData({ aiStatsLoading: false, aiStatsError: res.message || '加载失败' });
+      }
+    } catch (err) {
+      console.error('[admin] AI 用量加载失败:', err);
+      this.setData({ aiStatsLoading: false, aiStatsError: '网络错误，下拉重试' });
+    }
+  },
+
+  onRefreshAiStats() {
+    this.setData({ aiStats: null });
+    this.loadAiStats();
+  },
+
+  /** 部署体检：把"到底配好没有"变成一张清单 */
+  async onAiHealth() {
+    if (this.data.aiHealthLoading) return;
+    this.setData({ aiHealthLoading: true });
+    try {
+      const res = await aiHealth();
+      if (res.code === 0) {
+        this.setData({ aiHealth: res.data, aiHealthLoading: false });
+      } else {
+        wx.showToast({ title: res.message || '体检失败', icon: 'none' });
+        this.setData({ aiHealthLoading: false });
+      }
+    } catch (e) {
+      wx.showToast({ title: '网络错误', icon: 'none' });
+      this.setData({ aiHealthLoading: false });
+    }
   },
 
   /** 空方法，阻止事件冒泡 */

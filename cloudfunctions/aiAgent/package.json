@@ -1,0 +1,10 @@
+{
+  "name": "aiAgent",
+  "version": "1.0.0",
+  "description": "猫探长 - ReAct Agent（工具调用与多步推理）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3",
+    "undici": "^5.28.4"
+  }
+}

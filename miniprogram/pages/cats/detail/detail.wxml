@@ -56,6 +56,30 @@
       </view>
     </view>
 
+    <!-- 猫猫人格对话入口 -->
+    <view class="card talk-card" wx:if="{{aiOpen}}" bind:tap="onTalkToCat">
+      <view class="talk-left">
+        <text class="talk-avatar">🐾</text>
+        <view class="talk-texts">
+          <text class="talk-title">跟{{cat.cat_name || '它'}}聊两句</text>
+          <text class="talk-sub">它的语气来自档案和大家的便利贴</text>
+        </view>
+      </view>
+      <text class="talk-arrow">›</text>
+    </view>
+
+    <!-- 领养海报入口 -->
+    <view class="card talk-card" wx:if="{{aiOpen}}" bind:tap="onMakePoster">
+      <view class="talk-left">
+        <text class="talk-avatar">🎨</text>
+        <view class="talk-texts">
+          <text class="talk-title">生成领养海报</text>
+          <text class="talk-sub">AI 手绘插画，可直接保存转发</text>
+        </view>
+      </view>
+      <text class="talk-arrow">›</text>
+    </view>
+
     <!-- 简介 -->
     <view class="card desc-card" wx:if="{{cat.description}}">
       <view class="section-title-sm">简介</view>
