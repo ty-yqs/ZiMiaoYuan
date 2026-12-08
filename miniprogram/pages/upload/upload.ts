@@ -310,7 +310,9 @@ Page({
   onOpenDupCat(e: WechatMiniprogram.TouchEvent) {
     const { catid } = e.currentTarget.dataset;
     if (!catid) return;
-    wx.navigateTo({ url: `${ROUTES.CAT_DETAIL}?id=${catid}` });
+    // 详情页读的是 catId（小程序码走 scene），这里必须用同名参数，
+    // 传 ?id= 会被当成"没带猫咪信息"，直接落到「猫咪不存在」
+    wx.navigateTo({ url: `${ROUTES.CAT_DETAIL}?catId=${catid}` });
   },
 
   // ============ 健康状态 ============

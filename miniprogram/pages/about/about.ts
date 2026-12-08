@@ -1,7 +1,7 @@
 /**
  * 关于紫喵园
  */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '3.0.1';
 
 Page({
   data: {

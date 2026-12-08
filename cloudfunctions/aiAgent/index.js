@@ -23,6 +23,7 @@ const { isAiOpen } = require('./lib/settings');
 const { chat } = require('./lib/deepseek');
 const { AiError } = require('./lib/http');
 const { SYSTEM_CHAT, buildPersonaSystem } = require('./lib/prompts');
+const { isCatNoise, buildEasterEggSystem } = require('./lib/easterEgg');
 const {
   success, fail, assertBudget, logUsage, ensureSession,
   appendMessage, recentMessages, updateSession,
@@ -77,11 +78,16 @@ async function runPersona(openid, event, session) {
 
   if (!cat) throw new AiError('没有找到这只猫的档案', 'NO_CAT');
 
+  // 「老吴」彩蛋：用户只发了猫叫，这只猫要吼回去，而不是回答问题
+  const easterEgg = isCatNoise(String(event.text || ''));
+
   const digest = buildHistoryDigest(await recentMessages({
     openid, sessionId: session.sessionId, limit: 6,
   }));
   const ctx = buildContext({
-    system: buildPersonaSystem(cat, { affinity, notes }),
+    system: easterEgg
+      ? buildEasterEggSystem({ mode: 'persona', cat })
+      : buildPersonaSystem(cat, { affinity, notes }),
     digest,
     userText: String(event.text || '').slice(0, 500),
     budget: BUDGET.perSessionTokens,
@@ -96,7 +102,32 @@ async function runPersona(openid, event, session) {
     steps: 1,
     usage: result.usage,
     catId,
+    easterEgg,
     context: { estimatedTokens: ctx.estimatedTokens, trimmed: ctx.trimmed },
+  };
+}
+
+/**
+ * 「老吴」彩蛋（猫探长模式）
+ *
+ * 用户只发猫叫时不查档案也不调工具，直接回敬一句猫叫。
+ * 仍然走模型生成：写死一句"老吴老吴"的话，每只猫、每次都一个腔调，就没意思了。
+ */
+async function runAgentEasterEgg(text) {
+  const result = await chat({
+    messages: [
+      { role: 'system', content: buildEasterEggSystem({ mode: 'agent' }) },
+      { role: 'user', content: String(text || '').slice(0, 200) },
+    ],
+    effort: 'low',
+    maxTokens: 200,
+  });
+  const reply = String((result.message && result.message.content) || '').trim();
+  return {
+    // 模型空返回时兜一句，别让用户看到空气
+    reply: reply || '老吴老吴！',
+    reasoning: (result.message && result.message.reasoning_content) || '',
+    usage: result.usage,
   };
 }
 
@@ -147,7 +178,7 @@ exports.main = async (event = {}) => {
       });
       await updateSession({ openid: OPENID, sessionId: session.sessionId });
       await logUsage({
-        openid: OPENID, scene: 'persona', model: MODELS.chat,
+        openid: OPENID, scene: r.easterEgg ? 'easterEgg' : 'persona', model: MODELS.chat,
         usage: r.usage, costCny, latencyMs,
       });
 
@@ -155,7 +186,42 @@ exports.main = async (event = {}) => {
         sessionId: session.sessionId, mode: 'persona',
         reply: r.reply, reasoning: r.reasoning, toolTrace: [],
         steps: 1, usage: r.usage, costCny, latencyMs,
+        easterEgg: r.easterEgg ? 'catNoise' : undefined,
         context: r.context,
+      });
+    }
+
+    // ============ 彩蛋：整条消息都是猫叫（"老吴老吴"） ============
+    // 放在摘要/工具循环之前：这类消息没有查数据的需求，
+    // 让模型正经跑一遍 Agent 纯属浪费钱，回敬一句猫叫就够了
+    if (isCatNoise(text)) {
+      const egg = await runAgentEasterEgg(text);
+      const latencyMs = Date.now() - startedAt;
+      const costCny = estimateChatCost(egg.usage, MODELS.chat);
+
+      await appendMessage({ openid: OPENID, sessionId: session.sessionId, role: 'user', content: text });
+      await appendMessage({
+        openid: OPENID, sessionId: session.sessionId, role: 'assistant',
+        content: egg.reply, reasoning: egg.reasoning, usage: egg.usage,
+        extra: { mode: 'agent', easterEgg: 'catNoise' },
+      });
+      await updateSession({ openid: OPENID, sessionId: session.sessionId });
+      await logUsage({
+        openid: OPENID, scene: 'easterEgg', model: MODELS.chat,
+        usage: egg.usage, costCny, latencyMs, extra: { easterEgg: 'catNoise' },
+      });
+
+      return success({
+        sessionId: session.sessionId,
+        mode: 'agent',
+        reply: egg.reply,
+        reasoning: egg.reasoning,
+        toolTrace: [],
+        steps: 1,
+        easterEgg: 'catNoise',
+        usage: egg.usage,
+        costCny,
+        latencyMs,
       });
     }
 

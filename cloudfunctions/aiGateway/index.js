@@ -16,6 +16,7 @@ const { isAiOpen } = require('./lib/settings');
 const { chat } = require('./lib/deepseek');
 const { AiError } = require('./lib/http');
 const { SYSTEM_CHAT } = require('./lib/prompts');
+const { isCatNoise, buildEasterEggSystem } = require('./lib/easterEgg');
 const {
   success, fail, assertBudget, logUsage, getTodayUsage,
   ensureSession, appendMessage, recentMessages, updateSession,
@@ -80,19 +81,28 @@ async function handleChat(openid, event) {
   });
 
   // 3. 组装消息：系统提示词（稳定前缀）→ 会话摘要 → 历史 → 本轮输入
-  const messages = [{ role: 'system', content: SYSTEM_CHAT }];
-  if (session.summary) {
-    messages.push({ role: 'system', content: `此前对话摘要：${session.summary}` });
+  // 「老吴」彩蛋：用户只发猫叫时不带历史，也不查任何数据，直接回敬一句猫叫
+  const easterEgg = isCatNoise(text);
+  const messages = easterEgg
+    ? [
+        { role: 'system', content: buildEasterEggSystem({ mode: 'agent' }) },
+        { role: 'user', content: text },
+      ]
+    : [{ role: 'system', content: SYSTEM_CHAT }];
+  if (!easterEgg) {
+    if (session.summary) {
+      messages.push({ role: 'system', content: `此前对话摘要：${session.summary}` });
+    }
+    messages.push(...mapHistory(rows));
+    messages.push({ role: 'user', content: text });
   }
-  messages.push(...mapHistory(rows));
-  messages.push({ role: 'user', content: text });
 
   // 4. 调用模型（低 effort：日常问答不需要深思）
   const result = await chat({
     messages,
     effort: event.effort || 'low',
     jsonMode: false,
-    maxTokens: Number(event.maxTokens || 1200),
+    maxTokens: easterEgg ? 200 : Number(event.maxTokens || 1200),
     // 云函数 30 秒上限，给收尾留 4 秒；超过就让 HTTP 层抛可读的超时
     deadlineMs: 26000,
   });
@@ -102,7 +112,7 @@ async function handleChat(openid, event) {
   const costCny = estimateChatCost(usage, MODELS.chat);
 
   // 5. 落库与记账（失败不影响返回）
-  const reply = (result.message && result.message.content) || '';
+  const reply = (result.message && result.message.content) || (easterEgg ? '老吴老吴！' : '');
   await appendMessage({
     openid,
     sessionId: session.sessionId,
@@ -116,12 +126,17 @@ async function handleChat(openid, event) {
     content: reply,
     reasoning: (result.message && result.message.reasoning_content) || '',
     usage,
+    extra: easterEgg ? { easterEgg: 'catNoise' } : undefined,
   });
   await updateSession({ openid, sessionId: session.sessionId });
-  await logUsage({ openid, scene: 'chat', model: MODELS.chat, usage, costCny, latencyMs });
+  await logUsage({
+    openid, scene: easterEgg ? 'easterEgg' : 'chat', model: MODELS.chat,
+    usage, costCny, latencyMs,
+  });
 
   return {
     sessionId: session.sessionId,
+    easterEgg: easterEgg ? 'catNoise' : undefined,
     reply,
     reasoning: (result.message && result.message.reasoning_content) || '',
     usage,
