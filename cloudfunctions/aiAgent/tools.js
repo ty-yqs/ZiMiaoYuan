@@ -45,7 +45,7 @@ const TOOL_SCHEMAS = [
     type: 'function',
     function: {
       name: 'getCatDetail',
-      description: '获取单只猫的完整档案，包括健康状态、亲人指数、特殊状态和最近一次被发现的时间。',
+      description: '获取单只猫的完整档案：健康状态、亲人指数、特殊状态、与其他猫的关系（伴侣/亲子/兄弟姐妹/朋友/对头等，来自 relationships 表），以及最近一次被发现的时间。',
       parameters: {
         type: 'object',
         properties: { catId: { type: 'string', description: '猫咪档案 ID' } },
@@ -121,6 +121,40 @@ function clip(obj) {
   const s = JSON.stringify(obj);
   if (s.length <= MAX_RESULT_CHARS) return obj;
   return { truncated: true, preview: s.slice(0, MAX_RESULT_CHARS) + '…' };
+}
+
+/**
+ * 关系类型 → 中文标签
+ *
+ * 与 getCatDetail 云函数保持同一套口径：parent_child 的 catId1 是父母方、catId2 是子女方，
+ * 标签要看双方性别；其余是对称关系。
+ *
+ * @param {object} rel relationships 记录
+ * @param {object} byId catId → 猫档案（含性别）
+ * @returns {string}
+ */
+function relationLabel(rel, byId) {
+  const g1 = (byId[rel.catId1] || {}).gender || 'unknown';
+  const g2 = (byId[rel.catId2] || {}).gender || 'unknown';
+
+  switch (rel.type) {
+    case 'parent_child':
+      if (g1 === 'female' && g2 === 'female') return '母女';
+      if (g1 === 'male' && g2 === 'male') return '父子';
+      if (g1 === 'female' && g2 === 'male') return '母子';
+      if (g1 === 'male' && g2 === 'female') return '父女';
+      return '亲子';
+    case 'sibling':
+      if (g1 === 'male' && g2 === 'male') return '兄弟';
+      if (g1 === 'female' && g2 === 'female') return '姐妹';
+      if ((g1 === 'male' && g2 === 'female') || (g1 === 'female' && g2 === 'male')) return '兄妹';
+      return '兄弟姐妹';
+    case 'mate': return '伴侣';
+    case 'ex_mate': return '前伴侣';
+    case 'friend': return '好朋友';
+    case 'rival': return '对头';
+    default: return '关联';
+  }
 }
 
 /**
@@ -202,18 +236,72 @@ function createExecutor(cloud) {
 
   async function getCatDetail(args = {}) {
     if (!args.catId) return { error: '缺少 catId' };
-    const res = await cats().doc(args.catId).get();
+    const catId = String(args.catId);
+    const res = await cats().doc(catId).get();
     const c = res.data;
     if (!c) return { error: '档案不存在' };
 
-    const recRes = await records()
-      .where({ catId: args.catId, status: 'approved' })
-      .orderBy('createTime', 'desc')
-      .limit(1)
-      .field({ createTime: true, description: true })
-      .get();
+    const [recRes, relRes] = await Promise.all([
+      records()
+        .where({ catId, status: 'approved' })
+        .orderBy('createTime', 'desc')
+        .limit(1)
+        .field({ createTime: true, description: true })
+        .get(),
+      // 关系表查询失败不能拖垮整个档案：拿不到就当没有关系，日志里留痕
+      db.collection('relationships')
+        .where(_.or([{ catId1: catId }, { catId2: catId }]))
+        .orderBy('createTime', 'desc')
+        .limit(10)
+        .get()
+        .catch(err => {
+          console.warn('[tools] 关系查询失败，跳过:', err && err.message);
+          return { data: [] };
+        }),
+    ]);
 
     const last = (recRes.data || [])[0] || null;
+
+    // ---- 关系网：拉对方猫的姓名/毛色/状态，供模型回答"它和谁关系好" ----
+    let relationships = [];
+    const rels = relRes.data || [];
+    if (rels.length) {
+      const otherIds = [...new Set(rels.map(r => (r.catId1 === catId ? r.catId2 : r.catId1)))];
+      try {
+        const otherRes = await cats()
+          .where({ _id: _.in(otherIds) })
+          .field({ cat_name: true, color: true, gender: true, missing: true, adopted: true, passedAway: true })
+          .get();
+        const byId = {};
+        (otherRes.data || []).forEach(x => { byId[x._id] = x; });
+        byId[catId] = c; // 标签要判断双方性别
+
+        relationships = rels.map(rel => {
+          const otherId = rel.catId1 === catId ? rel.catId2 : rel.catId1;
+          const other = byId[otherId];
+          if (!other) return null; // 对方档案已删除
+          return {
+            type: rel.type,
+            label: relationLabel(rel, byId),
+            with: other.cat_name || '未命名',
+            withId: otherId,
+            // parent_child 需要让模型知道"这只猫是父母还是子女"
+            ...(rel.type === 'parent_child'
+              ? { role: rel.catId1 === catId ? '父母方' : '子女方' }
+              : {}),
+            ...(other.color ? { color: other.color } : {}),
+            // 只在真有特殊状态时输出，避免每条都占 token
+            ...(other.missing ? { missing: true } : {}),
+            ...(other.adopted ? { adopted: true } : {}),
+            ...(other.passedAway ? { passedAway: true } : {}),
+            ...(rel.description ? { note: String(rel.description).slice(0, 40) } : {}),
+          };
+        }).filter(Boolean);
+      } catch (err) {
+        console.warn('[tools] 关系对方档案查询失败，跳过关系:', err && err.message);
+        relationships = [];
+      }
+    }
 
     return {
       catId: c._id,
@@ -233,6 +321,8 @@ function createExecutor(cloud) {
         passedAway: !!c.passedAway,
         missing: !!c.missing,
       },
+      relationships,
+      relationshipCount: relationships.length,
       lastSeen: last
         ? { at: last.createTime }
         : null,
