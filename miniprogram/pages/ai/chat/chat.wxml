@@ -29,27 +29,161 @@
         wx:key="id"
       >
         <view class="bubble {{item.role}}">
-          <text wx:if="{{item.text}}" class="bubble-text">{{item.text}}</text>
+
+          <!-- 用户消息：按原样显示，不解析 Markdown -->
+          <text wx:if="{{item.role === 'user'}}" class="bubble-text">{{item.text}}</text>
+
+          <!-- 助手消息：按 Markdown 块渲染 -->
+          <view wx:elif="{{item.blocks.length}}" class="md">
+            <block wx:for="{{item.blocks}}" wx:key="k" wx:for-item="b">
+
+              <!-- 段落 -->
+              <view wx:if="{{b.type === 'p'}}" class="md-p">
+                <text
+                  wx:for="{{b.inlines}}"
+                  wx:key="k"
+                  wx:for-item="f"
+                  class="md-f {{f.t}}"
+                  data-url="{{f.url}}"
+                  bind:tap="onTapLink"
+                >{{f.v}}</text>
+              </view>
+
+              <!-- 标题（h1~h3 共用一套样式，靠 size 区分） -->
+              <view wx:elif="{{b.type === 'h1' || b.type === 'h2' || b.type === 'h3'}}" class="md-h {{b.type}}">
+                <text
+                  wx:for="{{b.inlines}}"
+                  wx:key="k"
+                  wx:for-item="f"
+                  class="md-f {{f.t}}"
+                >{{f.v}}</text>
+              </view>
+
+              <!-- 无序列表 -->
+              <view wx:elif="{{b.type === 'ul'}}" class="md-list">
+                <view class="md-li" wx:for="{{b.items}}" wx:key="k" wx:for-item="it" wx:for-index="li">
+                  <text class="md-bullet">·</text>
+                  <view class="md-li-body">
+                    <text
+                      wx:for="{{it.inlines}}"
+                      wx:key="k"
+                      wx:for-item="f"
+                      class="md-f {{f.t}}"
+                      data-url="{{f.url}}"
+                      bind:tap="onTapLink"
+                    >{{f.v}}</text>
+                  </view>
+                </view>
+              </view>
+
+              <!-- 有序列表 -->
+              <view wx:elif="{{b.type === 'ol'}}" class="md-list">
+                <view class="md-li" wx:for="{{b.items}}" wx:key="k" wx:for-item="it" wx:for-index="li">
+                  <text class="md-bullet md-bullet-num">{{b.start + li}}.</text>
+                  <view class="md-li-body">
+                    <text
+                      wx:for="{{it.inlines}}"
+                      wx:key="k"
+                      wx:for-item="f"
+                      class="md-f {{f.t}}"
+                      data-url="{{f.url}}"
+                      bind:tap="onTapLink"
+                    >{{f.v}}</text>
+                  </view>
+                </view>
+              </view>
+
+              <!-- 代码块：横向滚动，不折行，保留缩进 -->
+              <scroll-view wx:elif="{{b.type === 'code'}}" class="md-code" scroll-x>
+                <text class="md-code-text">{{b.code}}</text>
+              </scroll-view>
+
+              <!-- 引用 -->
+              <view wx:elif="{{b.type === 'quote'}}" class="md-quote">
+                <text
+                  wx:for="{{b.inlines}}"
+                  wx:key="k"
+                  wx:for-item="f"
+                  class="md-f {{f.t}}"
+                >{{f.v}}</text>
+              </view>
+
+              <!-- 分割线 -->
+              <view wx:elif="{{b.type === 'hr'}}" class="md-hr" />
+
+            </block>
+          </view>
+
+          <!-- 占位：还没拿到内容 -->
           <view wx:elif="{{item.role === 'assistant'}}" class="typing">
             <text class="typing-text">{{mode === 'persona' ? (catName || '猫猫') + '正在思考' : '猫探长正在想'}}</text>
             <text class="dot">.</text><text class="dot">.</text><text class="dot">.</text>
           </view>
         </view>
 
+        <!-- 关联猫咪卡片：横向滑动，点卡片直达档案 -->
+        <scroll-view
+          wx:if="{{item.cards.length}}"
+          class="cat-cards"
+          scroll-x
+          enhanced
+          show-scrollbar="{{false}}"
+        >
+          <view
+            class="cat-card"
+            wx:for="{{item.cards}}"
+            wx:for-item="c"
+            wx:key="catId"
+            data-catid="{{c.catId}}"
+            bind:tap="onTapCat"
+            hover-class="cat-card-hover"
+            hover-stay-time="80"
+          >
+            <image
+              wx:if="{{c.avatarUrl}}"
+              class="cat-avatar"
+              src="{{c.avatarUrl}}"
+              mode="aspectFill"
+            />
+            <view wx:else class="cat-avatar cat-avatar-empty">{{c.name}}</view>
+
+            <view class="cat-info">
+              <view class="cat-name-row">
+                <text class="cat-name">{{c.name}}</text>
+                <text wx:if="{{c.badge}}" class="cat-badge {{c.badgeType}}">{{c.badge}}</text>
+              </view>
+              <text wx:if="{{c.metaLine}}" class="cat-meta">{{c.metaLine}}</text>
+            </view>
+
+            <text class="cat-arrow">›</text>
+          </view>
+        </scroll-view>
+
         <!-- 工具轨迹与推理过程 -->
         <view class="tools" wx:if="{{showReasoning && item.tools.length}}">
           <text class="tools-label">工具调用</text>
-          <text class="tool-item {{t.ok ? 'ok' : 'fail'}}" wx:for="{{item.tools}}" wx:for-item="t" wx:key="id">
-            {{t.ok ? '✓' : '✕'}} {{t.name}}
-          </text>
+          <text class="tool-item {{t.ok ? 'ok' : 'fail'}}" wx:for="{{item.tools}}" wx:for-item="t" wx:key="id">{{t.ok ? '✓' : '✕'}} {{t.name}}</text>
         </view>
         <view class="reasoning" wx:if="{{showReasoning && item.reasoning}}">
           <text class="reasoning-label">思考过程</text>
-          <text class="reasoning-text">{{item.reasoning}}</text>
+
+          <!-- 裁剪放在 view 上而不是 text 上：小程序里 text 的 overflow 不可靠，
+               长内容会直接溢出边框，看起来就是"框没包住" -->
+          <view class="reasoning-body {{item.reasoningLong && !item.reasoningOpen ? 'clamped' : ''}}">
+            <text class="reasoning-text">{{item.reasoning}}</text>
+            <view wx:if="{{item.reasoningLong && !item.reasoningOpen}}" class="reasoning-fade" />
+          </view>
+
+          <text
+            wx:if="{{item.reasoningLong}}"
+            class="reasoning-toggle"
+            data-id="{{item.id}}"
+            bind:tap="onToggleReasoningOpen"
+          >{{item.reasoningOpen ? '收起' : '展开全部'}}</text>
         </view>
 
         <!-- 消息元信息：点数字同样切换思考过程显示 -->
-        <view class="msg-meta" wx:if="{{item.role === 'assistant' && item.text}}">
+        <view class="msg-meta" wx:if="{{item.role === 'assistant' && item.blocks.length}}">
           <text class="meta-btn" wx:if="{{item.tools.length}}" bind:tap="onToggleReasoning">{{item.tools.length}} 次查询</text>
           <text class="meta-tag" wx:if="{{item.degraded}}">简化回答</text>
         </view>

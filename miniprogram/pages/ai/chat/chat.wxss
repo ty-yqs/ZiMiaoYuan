@@ -101,6 +101,145 @@
   white-space: pre-wrap;
 }
 
+/* ============ Markdown 渲染（助手消息） ============ */
+/* 块之间用 margin 拉开，最后一块不留底边距，避免气泡下方多出一截空白 */
+.md > view:last-child,
+.md > scroll-view:last-child {
+  margin-bottom: 0;
+}
+
+.md-p {
+  margin-bottom: 14rpx;
+  /* 模型偶尔用单个换行分段，保留它，否则多行回答会挤成一坨 */
+  white-space: pre-wrap;
+}
+
+/* 行内片段：text 默认是 inline，这里只做垂直基线对齐 */
+.md-f {
+  font-size: 28rpx;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.md-f.bold {
+  font-weight: 600;
+  color: #2F4F3F;
+}
+
+.md-f.italic {
+  font-style: italic;
+}
+
+.md-f.code {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 25rpx;
+  padding: 2rpx 8rpx;
+  margin: 0 2rpx;
+  border-radius: 6rpx;
+  background: #F4F1EA;
+  color: #8A5A2B;
+}
+
+.md-f.link {
+  color: #4E9E7C;
+  text-decoration: underline;
+}
+
+/* 标题 */
+.md-h {
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 18rpx 0 12rpx;
+  color: #2F4F3F;
+}
+
+.md-h:first-child {
+  margin-top: 0;
+}
+
+.md-h.h1 { font-size: 34rpx; }
+.md-h.h2 { font-size: 31rpx; }
+.md-h.h3 { font-size: 29rpx; }
+
+.md-h .md-f {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+/* 列表 */
+.md-list {
+  margin-bottom: 14rpx;
+}
+
+.md-li {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 8rpx;
+}
+
+.md-li:last-child {
+  margin-bottom: 0;
+}
+
+.md-bullet {
+  flex-shrink: 0;
+  width: 26rpx;
+  color: #7EC8A8;
+  font-weight: 700;
+  line-height: 1.65;
+  font-size: 28rpx;
+}
+
+.md-bullet-num {
+  width: 40rpx;
+  font-weight: 600;
+  font-size: 26rpx;
+}
+
+.md-li-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 代码块：横向滚动，不折行 */
+.md-code {
+  margin-bottom: 14rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 10rpx;
+  background: #F4F1EA;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.md-code-text {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #5A4A3A;
+  white-space: pre;
+}
+
+/* 引用 */
+.md-quote {
+  margin-bottom: 14rpx;
+  padding: 4rpx 0 4rpx 18rpx;
+  border-left: 5rpx solid #D9E8DF;
+  color: #7A7A72;
+}
+
+.md-quote .md-f {
+  color: #7A7A72;
+  font-size: 27rpx;
+}
+
+/* 分割线 */
+.md-hr {
+  height: 1rpx;
+  background: #EFE7DA;
+  margin: 18rpx 0;
+}
+
 .typing {
   display: flex;
   align-items: center;
@@ -124,6 +263,123 @@
   50% { opacity: 1; }
 }
 
+/* ============ 关联猫咪卡片 ============ */
+/* 为什么横滑而不是竖排：一条回答动辄推荐 3–8 只，竖排会把对话拉得很长，
+   用户要翻很久才看得到下一条消息。横滑高度固定，卡片多也不影响节奏。 */
+.cat-cards {
+  width: auto;
+  max-width: 86%;
+  margin-top: 14rpx;
+  white-space: nowrap;
+}
+
+.cat-card {
+  display: inline-flex;
+  align-items: center;
+  width: 316rpx;
+  margin-right: 16rpx;
+  padding: 18rpx 16rpx;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  border: 1rpx solid #EFE7DA;
+  border-radius: 18rpx;
+  box-shadow: 0 2rpx 10rpx rgba(120, 100, 60, 0.04);
+  vertical-align: top;
+}
+
+/* 最后一张不留右边距，否则滑到底会多出一截空白 */
+.cat-card:last-child {
+  margin-right: 0;
+}
+
+.cat-card-hover {
+  background: #F7FBF9;
+  border-color: #CFE3D9;
+}
+
+.cat-avatar {
+  flex-shrink: 0;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #F4F1EA;
+}
+
+/* 没有头像时用名字首字兜底，比一个灰色方块可辨认 */
+.cat-avatar-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #B8A98C;
+  overflow: hidden;
+}
+
+.cat-info {
+  flex: 1;
+  min-width: 0;
+  margin-left: 14rpx;
+}
+
+.cat-name-row {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.cat-name {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #2F4F3F;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 132rpx;
+}
+
+.cat-meta {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #9A9A90;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态徽标：失踪/已领养/去喵星要让用户一眼看到 */
+.cat-badge {
+  flex-shrink: 0;
+  margin-left: 8rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  font-size: 18rpx;
+  line-height: 1.5;
+}
+
+.cat-badge.missing {
+  background: #FFF6E5;
+  color: #B8791F;
+}
+
+.cat-badge.adopted {
+  background: #EEF7F2;
+  color: #4E9E7C;
+}
+
+.cat-badge.away {
+  background: #F2F2F4;
+  color: #8A8A94;
+}
+
+.cat-arrow {
+  flex-shrink: 0;
+  margin-left: 6rpx;
+  font-size: 30rpx;
+  line-height: 1;
+  color: #D5CDBE;
+}
+
 /* ============ 工具轨迹 ============ */
 .tools {
   display: flex;
@@ -136,11 +392,19 @@
 
 .tools-label {
   font-size: 20rpx;
+  line-height: 1;
   color: #AAAAAA;
 }
 
+/* 胶囊里的文字要垂直居中：
+   .tool-item 是 flex 容器（.tools）的子项，会按块级布局；
+   把 line-height 收成 1，行盒高度就等于字号，
+   再配上下对称的 padding，文字自然在胶囊正中。
+   不用 flex 居中：小程序 <text> 对布局属性的支持并不保证。 */
 .tool-item {
-  padding: 4rpx 14rpx;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 6rpx 14rpx;
   border-radius: 999rpx;
   font-size: 20rpx;
   background: #F4F4F4;
@@ -175,12 +439,39 @@
   margin-bottom: 6rpx;
 }
 
+/* 折叠容器：裁剪和渐隐都放在这一层 */
+.reasoning-body {
+  position: relative;
+}
+
+.reasoning-body.clamped {
+  max-height: 320rpx;
+  overflow: hidden;
+}
+
 .reasoning-text {
   font-size: 22rpx;
   color: #9A8E7C;
   line-height: 1.6;
-  max-height: 320rpx;
-  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 收起时底部渐隐，暗示"下面还有" */
+.reasoning-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64rpx;
+  background: linear-gradient(to bottom, rgba(255, 252, 246, 0), rgba(255, 252, 246, 0.98));
+}
+
+.reasoning-toggle {
+  align-self: flex-start;
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  color: #7EC8A8;
 }
 
 /* ============ 元信息 ============ */

@@ -23,6 +23,7 @@ const { isAiOpen } = require('./lib/settings');
 const { chat } = require('./lib/deepseek');
 const { AiError } = require('./lib/http');
 const { SYSTEM_CHAT, buildPersonaSystem } = require('./lib/prompts');
+const { stripInternalIds, stripReasoningNoise } = require('./lib/sanitize');
 const { isCatNoise, buildEasterEggSystem } = require('./lib/easterEgg');
 const {
   success, fail, assertBudget, logUsage, ensureSession,
@@ -35,7 +36,85 @@ const {
 } = require('./lib/summarize');
 const { runAgentLoop } = require('./loop');
 
-const executeTool = createExecutor(cloud);
+const baseExecuteTool = createExecutor(cloud);
+
+/** 一条回答最多带几张猫卡片：多到滑不完反而没人看 */
+const MAX_CARDS = 8;
+
+/**
+ * 卡片收集器
+ *
+ * 为什么要包一层而不是让工具自己吐卡片：
+ * 工具返回值直接进模型的上下文，多塞一个 avatar 字段就是白烧 token。
+ * 这里只从工具结果里"顺走" catId，等模型答完再统一查一次，
+ * 既不影响上下文体积，又能保证卡片顺序 = 工具调用顺序（首推排在前面）。
+ */
+function createCardCollector() {
+  const ids = [];
+
+  const add = (id) => {
+    if (!id || typeof id !== 'string') return;
+    if (ids.length >= MAX_CARDS) return;
+    if (!ids.includes(id)) ids.push(id);
+  };
+
+  return {
+    ids,
+    /** 包一层 executor：业务逻辑不变，只是顺手记下见过的猫 */
+    wrap(exec) {
+      return async (name, args) => {
+        const out = await exec(name, args);
+        // searchCats 的列表、getCatDetail 的单只、关系网里的对方猫
+        if (out && Array.isArray(out.cats)) out.cats.forEach((c) => add(c && c.catId));
+        if (out && out.catId) add(out.catId);
+        if (out && Array.isArray(out.relationships)) {
+          out.relationships.forEach((r) => add(r && r.withId));
+        }
+        return out;
+      };
+    },
+  };
+}
+
+/**
+ * 按收集到的 ID 顺序补全卡片信息
+ *
+ * 顺序即"重要程度"：模型先查到的往往是它最终推荐的那只。
+ *
+ * @param {object} db 云数据库
+ * @param {string[]} ids
+ */
+async function resolveCards(db, ids = []) {
+  if (!ids.length) return [];
+  const _ = db.command;
+
+  const res = await db.collection('cats')
+    .where({ _id: _.in(ids) })
+    .field({
+      cat_name: true, avatar: true, color: true, age: true, gender: true,
+      missing: true, adopted: true, passedAway: true,
+    })
+    .get();
+
+  const byId = {};
+  (res.data || []).forEach((c) => { byId[c._id] = c; });
+
+  return ids
+    .map((id) => byId[id])
+    .filter(Boolean)
+    .map((c) => ({
+      catId: c._id,
+      name: c.cat_name || '未命名',
+      avatar: c.avatar || '',
+      color: c.color || '',
+      age: c.age || '',
+      gender: c.gender || '',
+      // 只在真有状态时输出，前端据此显示徽标，也避免把失踪猫当成可领养
+      ...(c.missing ? { missing: true } : {}),
+      ...(c.adopted ? { adopted: true } : {}),
+      ...(c.passedAway ? { passedAway: true } : {}),
+    }));
+}
 
 function toFail(err) {
   if (err instanceof AiError) {
@@ -97,7 +176,8 @@ async function runPersona(openid, event, session) {
   const result = await chat({ messages, effort: 'low', maxTokens: 400 });
   return {
     reply: (result.message && result.message.content) || '',
-    reasoning: (result.message && result.message.reasoning_content) || '',
+    // 思考末尾常会复述一遍系统规则，对用户没有信息量，这里先剔掉
+    reasoning: stripReasoningNoise((result.message && result.message.reasoning_content) || ''),
     toolTrace: [],
     steps: 1,
     usage: result.usage,
@@ -126,7 +206,7 @@ async function runAgentEasterEgg(text) {
   return {
     // 模型空返回时兜一句，别让用户看到空气
     reply: reply || '老吴老吴！',
-    reasoning: (result.message && result.message.reasoning_content) || '',
+    reasoning: stripReasoningNoise((result.message && result.message.reasoning_content) || ''),
     usage: result.usage,
   };
 }
@@ -184,7 +264,7 @@ exports.main = async (event = {}) => {
 
       return success({
         sessionId: session.sessionId, mode: 'persona',
-        reply: r.reply, reasoning: r.reasoning, toolTrace: [],
+        reply: stripInternalIds(r.reply), reasoning: r.reasoning, toolTrace: [],
         steps: 1, usage: r.usage, costCny, latencyMs,
         easterEgg: r.easterEgg ? 'catNoise' : undefined,
         context: r.context,
@@ -214,7 +294,7 @@ exports.main = async (event = {}) => {
       return success({
         sessionId: session.sessionId,
         mode: 'agent',
-        reply: egg.reply,
+        reply: stripInternalIds(egg.reply),
         reasoning: egg.reasoning,
         toolTrace: [],
         steps: 1,
@@ -260,9 +340,12 @@ exports.main = async (event = {}) => {
 
     const maxSteps = Math.min(Number(event.maxSteps) || BUDGET.maxAgentSteps, 8);
 
+    // 卡片收集器：包一层 executor，回答完再统一补全猫的信息
+    const collector = createCardCollector();
+
     const loop = await runAgentLoop({
       chat,
-      executeTool,
+      executeTool: collector.wrap(baseExecuteTool),
       messages,
       maxSteps,
       toolSchemas: TOOL_SCHEMAS,
@@ -272,7 +355,14 @@ exports.main = async (event = {}) => {
     });
 
     messages = loop.messages;
-    const { reply, reasoning, toolTrace, usage: usageTotal, degraded, deadlineHit } = loop;
+    // 模型偶尔会把工具返回的 catId 复述出来；提示词已禁止，这里再兜一层
+    const {
+      reply: rawReply, reasoning: rawReasoning,
+      toolTrace, usage: usageTotal, degraded, deadlineHit,
+    } = loop;
+    const reply = stripInternalIds(rawReply);
+    // 同上：剔掉思考末尾的规则复述；落库的也是清理后的版本
+    const reasoning = stripReasoningNoise(rawReasoning);
     const step = loop.steps;
 
     const latencyMs = Date.now() - startedAt;
@@ -291,12 +381,21 @@ exports.main = async (event = {}) => {
       extra: { tools: toolTrace.map(t => t.name), steps: step, deadlineHit },
     });
 
+    // 卡片查询失败不该让整条回答失败：拿不到就退化成纯文本
+    let cards = [];
+    try {
+      cards = await resolveCards(cloud.database(), collector.ids);
+    } catch (err) {
+      console.warn('[aiAgent] 卡片补全失败，按纯文本返回:', err && err.message);
+    }
+
     return success({
       sessionId: session.sessionId,
       mode: 'agent',
       reply,
       reasoning,
       toolTrace,
+      cards,
       steps: step,
       degraded,
       context: { estimatedTokens: ctx.estimatedTokens, trimmed: ctx.trimmed },

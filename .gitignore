@@ -41,3 +41,8 @@ cloudfunctions/*/lib/
 
 docs/
 scripts/
+
+miniprogram/**/*.js
+!miniprogram/utils/*.js
+!miniprogram/config/*.js
+!miniprogram/custom-tab-bar/*.js
