@@ -29,7 +29,8 @@ function init(cfg) {
     env: cfg.env,
     secretId: cfg.secretId,
     secretKey: cfg.secretKey,
-    timeout: 30000,
+    // 13MB 级文件（如换更大的检测器）在弱网下 30s 会超时，默认放宽到 90s
+    timeout: Number(process.env.REID_TCB_TIMEOUT_MS || 90000),
   });
   rawDb = app.database();
   return app;
