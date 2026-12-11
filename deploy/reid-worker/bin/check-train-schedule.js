@@ -14,6 +14,7 @@ const log = require('../lib/log');
 const tcb = require('../lib/tcb');
 const tasks = require('../lib/tasks');
 const dataset = require('../lib/dataset');
+const engineMod = require('../lib/engine');
 const schedule = require('../lib/schedule');
 const { COLLECTIONS, SYNC_STATE_ID } = require('../lib/reid/config');
 
@@ -47,14 +48,25 @@ async function main() {
   console.log(`训练任务      : ${pending ? '有排队/执行中' : '无'}`);
   console.log('');
 
-  console.log('================ 数据对照 ================');
+  console.log('================ 判定依据对照 ================');
+  const meta = await engineMod.readMeta();
   const set = await dataset.loadTrainingSet(cfg);
   const last = await dataset.lastTrainedSignature();
+  const configKey = dataset.trainingConfigKey(cfg, meta);
+
   console.log(`当前可用数据  : ${set.items} 张 / ${set.cats} 只猫（已排除多猫图 ${set.multiCatExcluded} 张）`);
+  console.log('');
   console.log(`当前数据指纹  : ${set.signature.slice(0, 16)}`);
-  console.log(`上次训练指纹  : ${last ? String(last.signature).slice(0, 16) + `（${last.version}，状态 ${last.status}）` : '（无记录）'}`);
-  const changed = !last || last.signature !== set.signature;
-  console.log(`是否有新数据  : ${changed ? '有 → 会训练新版本' : '无 → 跳过'}`);
+  console.log(`上次数据指纹  : ${last ? String(last.signature).slice(0, 16) + `（${last.version}，状态 ${last.status}）` : '（无记录）'}`);
+  const dataChanged = !last || last.signature !== set.signature;
+  console.log(`  → 数据      : ${dataChanged ? '有变化' : '无变化'}`);
+  console.log('');
+  console.log(`当前超参指纹  : ${configKey}`);
+  console.log(`上次超参指纹  : ${last && last.configKey ? last.configKey : '（无记录）'}`);
+  const configChanged = !last || (last.configKey || '') !== configKey;
+  console.log(`  → 超参      : ${configChanged ? '有变化' : '无变化'}`);
+  console.log('');
+  console.log(`结论          : ${(dataChanged || configChanged) ? '会训练新版本' : '跳过（数据与超参都没变）'}`);
   console.log('');
 
   if (process.argv.includes('--dry-run')) {

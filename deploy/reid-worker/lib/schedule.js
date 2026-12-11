@@ -14,7 +14,7 @@
  * - 还支持「积压兜底」：如果 00:30 那次因为 GPU 忙被回队，任务本身会继续轮巡，不影响。
  */
 
-const { COLLECTIONS, SYNC_STATE_ID } = require('./reid/config');
+const { COLLECTIONS, META_ID, SYNC_STATE_ID } = require('./reid/config');
 const tcb = require('./tcb');
 const log = require('./log')('schedule');
 const dataset = require('./dataset');
@@ -41,6 +41,16 @@ function todayTriggerAt(now, schedule) {
   const t = new Date(now.getTime());
   t.setHours(schedule.hour, schedule.minute, 0, 0);
   return t;
+}
+
+/** 读当前线上 meta（只为拿 inputSize 算 configKey；读不到就用默认） */
+async function readMeta() {
+  try {
+    const res = await tcb.coll(COLLECTIONS.META).doc(META_ID).get();
+    return res.data || null;
+  } catch (e) {
+    return null;
+  }
 }
 
 async function readSyncState() {
@@ -114,8 +124,15 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
 
   // ===== 今天第一次检查 =====
   try {
+    const meta = await readMeta();
     const set = await dataset.loadTrainingSet(cfg);
     const last = await dataset.lastTrainedSignature();
+
+    // 判定要同时看两件事：
+    //   ① 数据有没有变（新照片 / 新猫 / 重新检测导致框变）
+    //   ② 训练超参有没有变（epochs / 输入尺寸 / backbone / embed-dim）
+    // 只看①的话，改了超参也永远不会重训（这是实测发现的漏洞）。
+    const configKey = dataset.trainingConfigKey(cfg, meta);
 
     const result = {
       day,
@@ -125,6 +142,8 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
       multiCatExcluded: set.multiCatExcluded,
       signature: set.signature.slice(0, 12),
       lastSignature: last ? String(last.signature).slice(0, 12) : '',
+      configKey,
+      lastConfigKey: last ? (last.configKey || '') : '',
       lastVersion: last ? last.version : '',
     };
 
@@ -133,10 +152,17 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
       return { ...result, action: 'skip_no_data' };
     }
 
-    if (last && last.signature === set.signature) {
-      log.info(`每日训练检查：数据无变化（指纹 ${result.signature}），不训练`);
+    const dataChanged = !last || last.signature !== set.signature;
+    const configChanged = !last || (last.configKey || '') !== configKey;
+
+    if (!dataChanged && !configChanged) {
+      log.info(`每日训练检查：数据与超参均无变化（数据 ${result.signature} / 超参 ${configKey}），不训练`);
       return { ...result, action: 'skip_unchanged' };
     }
+
+    const reason = dataChanged && configChanged ? '数据与超参都有变化'
+      : dataChanged ? '有新数据' : '训练超参有变化';
+    log.info(`每日训练检查：${reason}（数据 ${result.lastSignature || '无'} → ${result.signature}；超参 ${result.lastConfigKey || '无'} → ${configKey}）`);
 
     if (await hasPendingTrainTask()) {
       log.info('每日训练检查：已有训练任务在排队/执行，本次不重复入队');
@@ -145,9 +171,15 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
 
     const enq = await tasks.enqueue({
       type: 'train',
-      payload: { by: 'daily-00:30', dataSignature: set.signature, auto: true },
+      payload: {
+        by: 'daily-00:30',
+        dataSignature: set.signature,
+        configKey,
+        changed: { data: dataChanged, config: configChanged },
+        auto: true,
+      },
     });
-    log.info(`每日训练检查：发现新数据（${last ? `${result.lastSignature} → ${result.signature}` : '首次训练'}），已入队 train ${enq.taskId}`);
+    log.info(`每日训练检查：已入队 train ${enq.taskId}（${reason}）`);
     return { ...result, action: 'enqueued', taskId: enq.taskId };
   } catch (err) {
     log.error(`每日训练检查失败: ${err && err.message}`);
@@ -156,6 +188,7 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
 }
 
 module.exports = {
+  readMeta,
   localDay,
   parseSchedule,
   todayTriggerAt,

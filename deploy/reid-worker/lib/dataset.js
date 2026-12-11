@@ -61,6 +61,27 @@ function selectRows(rows, cfg) {
 }
 
 /**
+ * 训练结构超参指纹（唯一真源）
+ *
+ * 为什么要有它：只比「数据有没有变」是不够的——
+ * 改了 epochs / 输入尺寸 / backbone 之后，同一份数据应该重新训一个新版本。
+ * 但「每日定时检查」如果只看数据指纹，就会认为「数据没变 → 不训练」，
+ * 于是超参改动永远不生效（这是实测发现的不同步）。
+ *
+ * 所以 schedule（决定要不要入队）和 trainer（决定要不要复用旧结果）
+ * 必须用**同一个** configKey，都由这里产出。
+ */
+function trainingConfigKey(cfg, meta) {
+  return [
+    cfg.trainBackbone || 'mobilenet_v3_small',
+    Number(cfg.trainEmbedDim || 512),
+    Number((meta && meta.inputSize) || 320),
+    Number(cfg.trainEpochs || 40),
+    'noMultiCat',            // 训练集硬约束：不含多猫图
+  ].join('|');
+}
+
+/**
  * 数据指纹：只依赖「哪只猫、哪张图、框」，与下载路径/顺序无关
  * 用途：比较「这次的数据」和「上次训练用的数据」是否是同一份。
  */
@@ -98,7 +119,15 @@ async function lastTrainedSignature() {
       .limit(5)
       .get();
     for (const r of res.data || []) {
-      if (r.dataSignature) return { signature: r.dataSignature, version: r.version, at: r.createTime, status: r.status };
+      if (r.dataSignature) {
+        return {
+          signature: r.dataSignature,
+          configKey: r.configKey || '',
+          version: r.version,
+          at: r.createTime,
+          status: r.status,
+        };
+      }
     }
     return null;
   } catch (e) {
@@ -109,6 +138,7 @@ async function lastTrainedSignature() {
 
 module.exports = {
   sha1,
+  trainingConfigKey,
   localImagePath,
   selectRows,
   computeSignature,

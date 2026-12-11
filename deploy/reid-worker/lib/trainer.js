@@ -149,8 +149,11 @@ function runPython(cfg, args, { gpuIndex, timeoutMs }) {
 async function findReusableRun(cfg, datasetHash, configKey) {
   try {
     const rows = await tcb.fetchAll(COLLECTIONS.TRAIN_RUNS, {}, { pageSize: 50, maxPages: 10 });
+    // 认 done 和 gated：gated 表示「这份数据+这套超参已经训过，只是没通过门禁」，
+    // 再训一遍结果一样（固定 seed），没必要白占一次 GPU。
     const hit = rows
-      .filter(r => r.status === 'done' && r.datasetHash === datasetHash && r.configKey === configKey)
+      .filter(r => (r.status === 'done' || r.status === 'gated')
+        && r.datasetHash === datasetHash && r.configKey === configKey)
       .sort((a, b) => new Date(b.createTime || 0) - new Date(a.createTime || 0))[0];
     if (!hit) return null;
     const m = await tcb.coll(COLLECTIONS.MODELS).where({ kind: 'reid', version: hit.version }).limit(1).get();
@@ -182,11 +185,10 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     if (!ds.items) throw new Error('清洗后没有可训练的图（先去后台处理清洗队列）');
     if (ds.cats < 2) throw new Error(`类别太少（${ds.cats} 只猫），无法训练度量学习模型`);
 
-    const epochsCfg = Number(process.env.REID_TRAIN_EPOCHS || 40);
-    const configKey = [
-      'mobilenet_v3_small', 512, Number(meta.inputSize || 320), epochsCfg,
-      'noMultiCat',
-    ].join('|');
+    const epochsCfg = Number(cfg.trainEpochs || 40);
+    // 必须与「每日检查」（lib/schedule.js）用同一个 key，否则会出现
+    // 「检查说不用训练 / 训练又说该重训」两套口径打架。
+    const configKey = dataset.trainingConfigKey(cfg, meta);
 
     if (!opts.force) {
       const reusable = await findReusableRun(cfg, ds.datasetHash, configKey);
@@ -216,6 +218,10 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         '--out', outDir,
         '--epochs', String(epochs),
         '--input-size', String(inputSize),
+        // backbone / embed-dim 必须显式传：否则 configKey 变了、实际训练却还是默认值，
+        // 会出现「配置说换了 backbone，模型结构其实没变」的假重训。
+        '--backbone', String(cfg.trainBackbone || 'mobilenet_v3_small'),
+        '--embed-dim', String(Number(cfg.trainEmbedDim || 512)),
         '--device', 'cuda:0',
         '--seed', '42',
         '--init-model', meta.modelFileId ? 'warm' : 'imagenet',

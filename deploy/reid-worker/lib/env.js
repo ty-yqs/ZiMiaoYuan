@@ -81,6 +81,11 @@ function loadConfig(extra = {}) {
     // 新模型允许比上一版低多少 val mAP，超过就不切线上（防止无人值守时越训越差）
     trainGateDelta: Math.abs(num(merged.REID_TRAIN_MIN_MAP_DELTA, 0.05)),
 
+    // ===== 训练结构超参（进入 configKey，改动会触发重训）=====
+    trainBackbone: String(merged.REID_TRAIN_BACKBONE || 'mobilenet_v3_small'),
+    trainEmbedDim: num(merged.REID_TRAIN_EMBED_DIM, 512),
+    trainEpochs: num(merged.REID_TRAIN_EPOCHS, 40),
+
     dataDir,
     imagesDir: path.join(dataDir, 'images'),
     cacheDir: path.join(dataDir, 'cache'),
