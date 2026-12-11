@@ -3,7 +3,7 @@
  * eval-offline.js — 留一交叉验证（Leave-One-Out）
  *
  * 目的：在**不训练、不重跑推理**的前提下，用库里已发布的向量回答两个问题：
- *   1. 跨照片识别到底准不准（Rank-1/Rank-5/mAP）？
+ *   1. 跨照片识别到底准不准（Rank-1/Rank-3/mAP）？
  *   2. tauAbs / tauMargin 该定多少？
  *
  * 方法：对每张入库图当 query，在**排除它自己**的其余向量里检索，
@@ -78,7 +78,7 @@ async function main() {
   const blend = Number(meta.blendMaxCentroid != null ? meta.blendMaxCentroid : 0.8);
 
   const rank1Hits = [];
-  const rank5Hits = [];
+  const rank3Hits = [];
   const apList = [];
   const correctScores = [];
   const wrongScores = [];
@@ -117,14 +117,15 @@ async function main() {
 
     if (pos === 0) { rank1Hits.push(i); if (ranked[0]) correctScores.push(ranked[0][1]); }
     else if (ranked[0]) wrongScores.push(ranked[0][1]);
-    if (pos >= 0 && pos < 5) rank5Hits.push(i);
+    // UI 只展示 Top-3，所以统计口径也用 Rank-3（Rank-5 对产品没有意义）
+    if (pos >= 0 && pos < 3) rank3Hits.push(i);
     apList.push(pos >= 0 ? 1 / (pos + 1) : 0);
     if (ranked.length > 1) top1Margins.push(ranked[0][1] - ranked[1][1]);
   }
 
   const n = vecs.length;
   const rank1 = rank1Hits.length / n;
-  const rank5 = rank5Hits.length / n;
+  const rank3 = rank3Hits.length / n;
   const mAP = apList.reduce((a, b) => a + b, 0) / n;
 
   console.log('================ 留一交叉验证（Leave-One-Out） ================');
@@ -134,7 +135,7 @@ async function main() {
   console.log('');
   console.log(`打分公式    : ${blend}×maxPhoto + ${(1 - blend).toFixed(2)}×centroid（与线上一致）`);
   console.log(`Rank-1      : ${(rank1 * 100).toFixed(1)}%`);
-  console.log(`Rank-5      : ${(rank5 * 100).toFixed(1)}%`);
+  console.log(`Rank-3      : ${(rank3 * 100).toFixed(1)}%`);
   console.log(`mAP         : ${(mAP * 100).toFixed(1)}%`);
   console.log('');
   console.log(`命中时 Top-1 分数分布 : p5=${percentile(correctScores, 5).toFixed(3)} p25=${percentile(correctScores, 25).toFixed(3)} p50=${percentile(correctScores, 50).toFixed(3)} p75=${percentile(correctScores, 75).toFixed(3)}`);
@@ -160,7 +161,7 @@ async function main() {
       tauMargin: suggTauMargin,
       tauHigh: suggTauHigh,
       evalRank1: Number(rank1.toFixed(4)),
-      evalRank5: Number(rank5.toFixed(4)),
+      evalRank3: Number(rank3.toFixed(4)),
       evalMAP: Number(mAP.toFixed(4)),
       evalCount: n,
       evalAt: new Date(),

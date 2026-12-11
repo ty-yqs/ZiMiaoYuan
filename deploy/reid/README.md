@@ -166,7 +166,7 @@ cd deploy/reid-worker
 ./run.sh logs                  # 看进度
 
 node bin/status.js             # 观察 清洗/向量/索引
-node ../reid/scripts/eval-offline.js    # 留一交叉验证（Rank-1/5、阈值建议）
+node ../reid/scripts/eval-offline.js    # 留一交叉验证（Rank-1/Rank-3、阈值建议）
 ```
 
 当 `reid_index_meta/active.packFileId` 非空（`bin/status.js` 显示「索引已发布」）后，
@@ -337,7 +337,7 @@ node deploy/reid/scripts/smoke-identify.js --multi --n 3  # 验证多猫点选�
 | 索引规模 | **55 猫 / 248 图** | 337 张候选里可用 248（no_cat 53、多猫 18、ambiguous 14） |
 | 检测器 | **YOLOv8n @640, conf 0.30** | 检出率 59% → **83%**（YOLOX-Nano 漏检 82 张） |
 | 留一交叉验证 Rank-1 | **57.7%** | 换检测器 + 重训后，比上一版 41.8% 提升 16 个百分点 |
-| Rank-5 | **83.5%** | 所以 UI 始终展示 Top-3，别只给第一 |
+| Rank-3 | **79.0%** | 与 UI 展示的 Top-3 同口径（原口径 Rank-5 对产品无意义，已改） |
 | mAP | 69.2% | |
 | 端到端自匹配 | 8/8 命中，score 0.91–1.0 | 验证链路正确性（原字节回传） |
 | 端到端「模拟真实上传」 | **9/10 命中** | 原图重压缩为 720px JPEG q60 再上传，最接近手机实拍 |

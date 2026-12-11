@@ -148,16 +148,16 @@ def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, devi
     gallery 里根本没有同类的第二张，Rank-1 恒为 0，指标完全失真。
     """
     if not query_items or not gallery_items:
-        return {"rank1": 0.0, "rank5": 0.0, "mAP": 0.0, "count": 0}
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0}
     qf, ql = embed_items(model, query_items, cat2idx, input_size, device)
     gf, gl = embed_items(model, gallery_items, cat2idx, input_size, device)
     if len(qf) == 0 or len(gf) == 0:
-        return {"rank1": 0.0, "rank5": 0.0, "mAP": 0.0, "count": 0}
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0}
 
     sim = qf @ gf.T
     order = np.argsort(-sim, axis=1)
 
-    rank1 = rank5 = 0
+    rank1 = rank3 = 0
     ap_sum = 0.0
     for i in range(len(ql)):
         ranked = gl[order[i]]
@@ -166,13 +166,14 @@ def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, devi
             first = int(hit[0])
             if first < 1:
                 rank1 += 1
-            if first < 5:
-                rank5 += 1
+            # UI 只展示 Top-3，统计口径与产品一致
+            if first < 3:
+                rank3 += 1
             ap_sum += 1.0 / (first + 1)
     n = len(ql)
     return {
         "rank1": round(rank1 / n, 4),
-        "rank5": round(rank5 / n, 4),
+        "rank3": round(rank3 / n, 4),
         "mAP": round(ap_sum / n, 4),
         "count": int(n),
         "gallery": int(len(gl)),
@@ -310,7 +311,7 @@ def main():
 
     result = {
         "rank1": final_metrics["rank1"],
-        "rank5": final_metrics["rank5"],
+        "rank3": final_metrics["rank3"],
         "mAP": final_metrics["mAP"],
         "evalCount": final_metrics["count"],
         "items": len(items),

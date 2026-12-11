@@ -177,8 +177,8 @@
               <el-table-column label="Rank-1" width="90">
                 <template #default="{ row }">{{ fmtMetric(row.metrics?.rank1) }}</template>
               </el-table-column>
-              <el-table-column label="Rank-5" width="90">
-                <template #default="{ row }">{{ fmtMetric(row.metrics?.rank5) }}</template>
+              <el-table-column label="Rank-3" width="90">
+                <template #default="{ row }">{{ fmtMetric(row.metrics?.rank3 ?? row.metrics?.rank5) }}</template>
               </el-table-column>
               <el-table-column label="mAP" width="90">
                 <template #default="{ row }">{{ fmtMetric(row.metrics?.mAP) }}</template>
@@ -419,6 +419,8 @@ interface ReidStatusData {
 
 interface ReidModelMetrics {
   rank1?: number;
+  rank3?: number;
+  /** 兼容改口径前训练出来的老版本（当时只存 rank5） */
   rank5?: number;
   mAP?: number;
   [key: string]: any;
@@ -579,7 +581,7 @@ function pct(v: number | null | undefined): string {
   return `${(Number(v) * 100).toFixed(1)}%`;
 }
 
-/** metrics 里的 Rank-1 / Rank-5 / mAP 都是 0~1 */
+/** metrics 里的 Rank-1 / Rank-3 / mAP 都是 0~1 */
 function fmtMetric(v: any): string {
   if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return '-';
   return `${(Number(v) * 100).toFixed(1)}%`;
