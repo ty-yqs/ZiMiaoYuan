@@ -201,6 +201,7 @@ Worker 常驻进程里内置了日程，**每天 00:30（服务器本地时间�
 | 时间 | 未到 00:30 直接返回，零 DB 操作 |
 | 每天一次 | 用 `reid_sync_state.trainCheckDay` 原子占位；多 Worker 或频繁重启也只跑一次 |
 | 要不要训练？ | **双判据**，任一变化就训练：① 数据指纹 `sha1(catId + sha1(fileId) + box)` vs 上次 `dataSignature`；② 超参指纹 `backbone\|embedDim\|inputSize\|epochs\|noMultiCat` vs 上次 `configKey` |
+| **选哪些照片** | 按猫封顶时**优先取最新**的照片（avatar 始终保留）。早期实现取最旧的 N 张，导致「照片多的猫，用户新传的图永远用不上」——实测袁小牛 37 张只用前 12 张，且全是最旧的 |
 | 去重 | 已有排队/执行中的 `train` 任务就不再入队 |
 | 训练 | 自动挑最空闲 GPU；显存不够则任务回队轮巡 |
 | 质量门禁 | 新模型 val mAP 若比上一版低超过 `REID_TRAIN_MIN_MAP_DELTA`（默认 0.05），**只存 candidate 不切线上**，避免无人值守越训越差 |
