@@ -216,7 +216,7 @@ async function runTraining(cfg, meta, onProgress) {
         version,
         fileId: fileID,
         sha256: modelSha256,
-        dim: Number(meta.dim || 512),
+        dim: newDim,
         inputSize,
         mean: meta.mean,
         std: meta.std,
@@ -229,6 +229,12 @@ async function runTraining(cfg, meta, onProgress) {
       },
     });
 
+    // 维度必须用**新模型自己的**输出维度，不能沿用旧 meta.dim：
+    // 零样本 v0 是 backbone 原生维度（如 576），训练后带投影是 512。
+    // 早期版本这里写成 `meta.dim || 512`，导致 meta 说 576、模型输出 512，
+    // 全库提特征全部报「维度不符」。
+    const newDim = Number(metrics.embedDim || 512);
+
     // 切 meta 到新模型：pack 先清空，等全库重提特征后由 build_index 发布
     const nextMeta = {
       ...meta,
@@ -236,7 +242,7 @@ async function runTraining(cfg, meta, onProgress) {
       modelVersion: version,
       modelFileId: fileID,
       modelSha256,
-      dim: Number(meta.dim || 512),
+      dim: newDim,
       inputSize,
       metrics,
       packFileId: '',
