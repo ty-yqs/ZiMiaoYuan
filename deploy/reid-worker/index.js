@@ -192,7 +192,7 @@ async function tick() {
 
   if (!(await isAiOpen())) {
     mainLog.debug('AI 总开关关闭，暂停消费');
-    return;
+    return false;
   }
 
   const task = await tasks.claimNext(cfg.workerId);
@@ -200,8 +200,9 @@ async function tick() {
     const metaInfo = await engineMod.getEngine(cfg).catch(() => ({ meta: null }));
     if (metaInfo.meta && await shouldScan()) {
       await doScan(metaInfo.meta);
+      return true;
     }
-    return;
+    return false;
   }
 
   currentTask = task;
@@ -227,6 +228,7 @@ async function tick() {
     clearInterval(hbTimer);
     currentTask = null;
   }
+  return true;
 }
 
 function shutdown(signal) {
@@ -259,14 +261,20 @@ async function main() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
   while (running) {
+    let didWork = false;
     try {
-      await tick();
+      didWork = await tick();
     } catch (err) {
       mainLog.error(`tick 异常: ${err && err.stack ? err.stack : err}`);
     }
     if (!running) break;
-    // 30s ± 5s 抖动，避免多实例同频
-    await sleep(cfg.pollMs + Math.floor(Math.random() * 5000));
+    if (didWork) {
+      // 有积压就接着干，只歇一小会儿；避免首次全库导入要等几十个 30s 轮询
+      await sleep(1000);
+    } else {
+      // 空闲时 30s ± 5s 抖动，避免多实例同频
+      await sleep(cfg.pollMs + Math.floor(Math.random() * 5000));
+    }
   }
 
   const queue = await tasks.queueDepth().catch(() => ({ pending: 0, running: 0 }));
