@@ -131,6 +131,10 @@
                 阈值：tauAbs <b>{{ meta?.tauAbs ?? '-' }}</b> · tauMargin
                 <b>{{ meta?.tauMargin ?? '-' }}</b> · tauHigh <b>{{ meta?.tauHigh ?? '-' }}</b>
               </span>
+              <span>
+                识别队列：待处理 <b>{{ queue.pending }}</b> · 运行中 <b>{{ queue.running }}</b> ·
+                失败 <b>{{ queue.failed }}</b>
+              </span>
             </div>
           </div>
         </el-tab-pane>

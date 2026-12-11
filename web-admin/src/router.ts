@@ -21,6 +21,7 @@ const router = createRouter({
         { path: 'banners', component: () => import('./views/Banners.vue') },
         { path: 'articles', component: () => import('./views/Articles.vue') },
         { path: 'posters', component: () => import('./views/Posters.vue') },
+        { path: 'reid', component: () => import('./views/Reid.vue') },
         { path: 'settings', component: () => import('./views/Settings.vue') },
         { path: 'admins', component: () => import('./views/Admins.vue'), meta: { superOnly: true } },
       ],

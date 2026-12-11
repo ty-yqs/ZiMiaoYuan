@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+/**
+ * eval-offline.js — 留一交叉验证（Leave-One-Out）
+ *
+ * 目的：在**不训练、不重跑推理**的前提下，用库里已发布的向量回答两个问题：
+ *   1. 跨照片识别到底准不准（Rank-1/Rank-5/mAP）？
+ *   2. tauAbs / tauMargin 该定多少？
+ *
+ * 方法：对每张入库图当 query，在**排除它自己**的其余向量里检索，
+ * 看能不能在 Top-K 里找回它所属的猫。这比「用自己搜自己」诚实得多。
+ *
+ * 用法：
+ *   node deploy/reid/scripts/eval-offline.js
+ *   node deploy/reid/scripts/eval-offline.js --apply-thresholds   # 按评估结果写回 meta
+ */
+
+const path = require('path');
+
+const { loadConfig } = require(path.join(__dirname, '../../reid-worker/lib/env'));
+const tcb = require(path.join(__dirname, '../../reid-worker/lib/tcb'));
+const { COLLECTIONS, META_ID } = require(path.join(__dirname, '../../reid-worker/lib/reid/config'));
+
+const cfg = loadConfig();
+
+function arg(name, fallback = '') {
+  const i = process.argv.indexOf(`--${name}`);
+  if (i < 0) return fallback;
+  const v = process.argv[i + 1];
+  return v && !v.startsWith('--') ? v : true;
+}
+
+function dot(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+}
+
+function percentile(arr, p) {
+  if (!arr.length) return 0;
+  const s = arr.slice().sort((x, y) => x - y);
+  const idx = Math.min(s.length - 1, Math.max(0, Math.round((p / 100) * (s.length - 1))));
+  return s[idx];
+}
+
+async function fetchAllVectors(meta) {
+  const out = [];
+  const pageSize = 100;
+  for (let page = 0; page < 500; page++) {
+    const res = await tcb.coll(COLLECTIONS.EMBEDDINGS)
+      .where({ modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion, active: true })
+      .field({ catId: true, fileId: true, vec: true, dim: true })
+      .skip(page * pageSize).limit(pageSize).get();
+    const rows = res.data || [];
+    out.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return out;
+}
+
+async function main() {
+  tcb.init(cfg);
+  const db = tcb.getDB();
+  const meta = (await db.collection(COLLECTIONS.META).doc(META_ID).get()).data;
+  if (!meta) { console.error('meta 未初始化'); process.exit(2); }
+
+  const rows = await fetchAllVectors(meta);
+  if (rows.length < 5) { console.error(`向量太少: ${rows.length}`); process.exit(2); }
+
+  const dim = rows[0].vec.length;
+  const vecs = rows.map(r => Float32Array.from(r.vec));
+  const catIds = rows.map(r => r.catId);
+  const fileIds = rows.map(r => r.fileId);
+
+  // 按猫统计，方便看长尾
+  const perCat = {};
+  for (const c of catIds) perCat[c] = (perCat[c] || 0) + 1;
+
+  const rank1Hits = [];
+  const rank5Hits = [];
+  const apList = [];
+  const correctScores = [];
+  const wrongScores = [];
+  const top1Margins = [];
+
+  for (let i = 0; i < vecs.length; i++) {
+    const q = vecs[i];
+    const scored = [];
+    for (let j = 0; j < vecs.length; j++) {
+      if (j === i) continue;
+      if (fileIds[j] === fileIds[i]) continue; // 同一张图不算
+      scored.push({ idx: j, s: dot(q, vecs[j]) });
+    }
+    if (!scored.length) continue;
+
+    // 每猫取 max
+    const bestPerCat = new Map();
+    for (const { idx, s } of scored) {
+      const c = catIds[idx];
+      if (!bestPerCat.has(c) || s > bestPerCat.get(c)) bestPerCat.set(c, s);
+    }
+    const ranked = [...bestPerCat.entries()].sort((a, b) => b[1] - a[1]);
+    const trueCat = catIds[i];
+    const pos = ranked.findIndex(([c]) => c === trueCat);
+
+    if (pos === 0) { rank1Hits.push(i); if (ranked[0]) correctScores.push(ranked[0][1]); }
+    else if (ranked[0]) wrongScores.push(ranked[0][1]);
+    if (pos >= 0 && pos < 5) rank5Hits.push(i);
+    apList.push(pos >= 0 ? 1 / (pos + 1) : 0);
+    if (ranked.length > 1) top1Margins.push(ranked[0][1] - ranked[1][1]);
+  }
+
+  const n = vecs.length;
+  const rank1 = rank1Hits.length / n;
+  const rank5 = rank5Hits.length / n;
+  const mAP = apList.reduce((a, b) => a + b, 0) / n;
+
+  console.log('================ 留一交叉验证（Leave-One-Out） ================');
+  console.log(`模型        : ${meta.modelVersion}`);
+  console.log(`检测器      : ${meta.detectorVersion}`);
+  console.log(`向量/猫     : ${n} 条 / ${Object.keys(perCat).length} 只猫（平均 ${(n / Object.keys(perCat).length).toFixed(2)} 张/猫）`);
+  console.log('');
+  console.log(`Rank-1      : ${(rank1 * 100).toFixed(1)}%`);
+  console.log(`Rank-5      : ${(rank5 * 100).toFixed(1)}%`);
+  console.log(`mAP         : ${(mAP * 100).toFixed(1)}%`);
+  console.log('');
+  console.log(`命中时 Top-1 分数分布 : p5=${percentile(correctScores, 5).toFixed(3)} p25=${percentile(correctScores, 25).toFixed(3)} p50=${percentile(correctScores, 50).toFixed(3)} p75=${percentile(correctScores, 75).toFixed(3)}`);
+  console.log(`未命中时 Top-1 分数   : p50=${percentile(wrongScores, 50).toFixed(3)} p90=${percentile(wrongScores, 90).toFixed(3)} p99=${percentile(wrongScores, 99).toFixed(3)}`);
+  console.log(`Top1-Top2 margin      : p5=${percentile(top1Margins, 5).toFixed(3)} p25=${percentile(top1Margins, 25).toFixed(3)} p50=${percentile(top1Margins, 50).toFixed(3)}`);
+  console.log('');
+
+  // 建议阈值：
+  // - tauAbs 取「命中分数」的 p5：保证 95% 的正确匹配不会被拒识
+  // - tauMargin 取 margin 的 p5：避免两只分接近时硬判
+  const suggTauAbs = Number((percentile(correctScores, 5) - 0.02).toFixed(3));
+  const suggTauMargin = Number(Math.max(0.01, percentile(top1Margins, 5) - 0.01).toFixed(3));
+  const suggTauHigh = Number((percentile(correctScores, 50)).toFixed(3));
+  console.log(`建议阈值    : tauAbs=${suggTauAbs}  tauMargin=${suggTauMargin}  tauHigh=${suggTauHigh}`);
+  console.log(`当前阈值    : tauAbs=${meta.tauAbs}  tauMargin=${meta.tauMargin}  tauHigh=${meta.tauHigh}`);
+  console.log('');
+  console.log('注意：这是「闭集」指标；用于判断「新来的猫」的开集拒识还需要真实未知猫样本。');
+  console.log('===============================================================');
+
+  if (process.argv.includes('--apply-thresholds')) {
+    await db.collection(COLLECTIONS.META).doc(META_ID).update({
+      tauAbs: suggTauAbs,
+      tauMargin: suggTauMargin,
+      tauHigh: suggTauHigh,
+      evalRank1: Number(rank1.toFixed(4)),
+      evalRank5: Number(rank5.toFixed(4)),
+      evalMAP: Number(mAP.toFixed(4)),
+      evalCount: n,
+      evalAt: new Date(),
+      updatedAt: new Date(),
+    });
+    console.log(`已写回 meta：tauAbs=${suggTauAbs} tauMargin=${suggTauMargin} tauHigh=${suggTauHigh}`);
+    console.log('（线上 30 秒内生效；Worker 下次 build_index 会用新阈值重写 pack）');
+  }
+
+  process.exit(0);
+}
+
+main().catch(e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
