@@ -88,7 +88,10 @@
       </el-form>
 
       <div class="actions">
-        <el-button type="primary" :loading="saving" @click="onSave">保存设置</el-button>
+        <el-button type="primary" :loading="saving" :disabled="loading || !loaded" @click="onSave">保存设置</el-button>
+        <span v-if="!loaded && !loading" class="hint" style="margin-left:12px;color:#d9534f">
+          配置未加载成功，禁止保存（避免用默认值覆盖线上开关）
+        </span>
       </div>
     </el-card>
   </div>
@@ -101,6 +104,14 @@ import { callFunction } from '../api';
 
 const loading = ref(false);
 const saving = ref(false);
+/**
+ * 是否成功加载过线上配置。
+ *
+ * 为什么必须有：表单初值是硬编码默认（reidOpen:false 等），而 onSave 会把全部字段
+ * 提交给 manageSettings（后端整份 merge）。加载未完成或加载失败时点保存，
+ * 等于用默认值把线上所有开关覆盖掉——可能直接关掉正在用的识猫功能。
+ */
+const loaded = ref(false);
 
 const form = reactive({
   feedOpen: true,
@@ -164,12 +175,15 @@ async function load() {
       form.aiOpen = res.data.aiOpen !== false;
       form.reidOpen = res.data.reidOpen === true;
       form.reidWorkerPaused = res.data.reidWorkerPaused === true;
+      loaded.value = true;          // 只有加载成功才允许保存
       await loadReidReady();
     } else {
+      loaded.value = false;         // 加载失败 → 禁止保存，避免默认值覆盖线上
       ElMessage.error(res.message || '加载失败');
     }
   } catch (err: any) {
     console.error('[Settings] 加载失败:', err);
+    loaded.value = false;
     ElMessage.error(err?.message || '网络异常');
   } finally {
     loading.value = false;
@@ -177,6 +191,10 @@ async function load() {
 }
 
 async function onSave() {
+  if (!loaded.value) {
+    ElMessage.error('配置尚未加载成功，不能保存（避免覆盖线上开关）');
+    return;
+  }
   saving.value = true;
   try {
     const res = await callFunction('manageSettings', {
@@ -195,6 +213,7 @@ async function onSave() {
     });
     if (res.code === 0) {
       ElMessage.success(res.message || '设置已保存');
+      await loadReidReady();   // 保存后刷新「索引就绪」展示，避免显示旧状态
     } else {
       ElMessage.error(res.message || '保存失败');
     }

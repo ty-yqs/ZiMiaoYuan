@@ -402,9 +402,9 @@ Page({
 
       this.setData({
         aiDupChecking: false,
-    // 查重走 Re-ID，与「付费 AI 总开关 aiOpen」解耦：只要识猫开放且索引就绪就能用
-    reidOpen: false,
-    reidReady: false,
+        // 注意：这里**绝不能**改 reidOpen/reidReady。
+        // 它们决定「自动查重是否可用」，一旦被写成 false，
+        // autoCheckDuplicate 的守卫会直接 return，查重卡片从此再不出现（用户会重复建档）。
         aiDup: {
           catId: top.catId,
           catName: top.catName || '未命名猫咪',

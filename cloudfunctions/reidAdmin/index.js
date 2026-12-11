@@ -338,6 +338,10 @@ exports.main = async (event = {}) => {
         const photoId = String(event.photoId || '');
         const decision = String(event.decision || ''); // use_dominant | pick | exclude
         if (!photoId) return fail('缺少 photoId');
+        // 非法 decision 以前会静默走「采纳」分支（等同于把乱传参数当成确认）
+        if (!['use_dominant', 'pick', 'exclude'].includes(decision)) {
+          return fail('复核动作不合法（只支持 use_dominant / pick / exclude）');
+        }
         const res = await db.collection(COLLECTIONS.PHOTOS).doc(photoId).get();
         const photo = res.data;
         if (!photo) return fail('照片记录不存在');
@@ -346,12 +350,22 @@ exports.main = async (event = {}) => {
           await db.collection(COLLECTIONS.PHOTOS).doc(photoId).update({
             data: { reviewStatus: REVIEW.EXCLUDED, active: false, updateTime: nowDate() },
           });
-          // 对应向量下线
-          await db.collection(COLLECTIONS.EMBEDDINGS)
-            .where({ catId: photo.catId, fileId: photo.fileId })
-            .update({ data: { active: false, updateTime: nowDate() } }).catch(() => {});
+          // 必须**删除**向量，不能只标 active=false：
+          // indexer 建索引时按 modelVersion+detectorVersion 过滤、刻意不看 active，
+          // 只置灰的话坏图会一直参与线上检索，与「排除后不用于检索」的承诺相反。
+          let removed = 0;
+          try {
+            const em = await db.collection(COLLECTIONS.EMBEDDINGS)
+              .where({ catId: photo.catId, fileId: photo.fileId }).limit(100).get();
+            for (const row of em.data || []) {
+              await db.collection(COLLECTIONS.EMBEDDINGS).doc(row._id).remove();
+              removed++;
+            }
+          } catch (e) {
+            console.warn('[reidAdmin] 删除向量失败:', e && e.message);
+          }
           await enqueueBuild(db, _);
-          return success({ photoId }, '已排除');
+          return success({ photoId, removedVectors: removed }, '已排除');
         }
 
         const boxes = photo.boxes || [];
@@ -365,6 +379,13 @@ exports.main = async (event = {}) => {
           box = picked.box;
         }
         if (!box) return fail('没有可用的框');
+        // 与 reidIdentify.isValidBox 同口径：坏框会被 worker 拿去裁剪，
+        // 产生一张全黑 crop 却仍写进索引（静默污染）
+        if (!Array.isArray(box) || box.length !== 4
+          || !box.every(v => typeof v === 'number' && Number.isFinite(v))
+          || box[2] <= 0 || box[3] <= 0) {
+          return fail('框数据不合法');
+        }
 
         await db.collection(COLLECTIONS.PHOTOS).doc(photoId).update({
           data: {
@@ -379,7 +400,9 @@ exports.main = async (event = {}) => {
         await db.collection(COLLECTIONS.TASKS).add({
           data: {
             type: 'embed_photos', status: 'pending', priority: TASK_PRIORITY.embed_photos,
-            payload: { catIds: [photo.catId], fileIds: [photo.fileId] },
+            // 必须用 items（worker 只认这个字段），并且带上**新的 box**：
+            // 改框后旧向量是按旧框裁的，不重算就会一直用错误的裁剪区域。
+            payload: { items: [{ catId: photo.catId, fileId: photo.fileId, box }] },
             attempts: 0, progress: 0, createTime: nowDate(), updateTime: nowDate(),
           },
         });
@@ -392,13 +415,17 @@ exports.main = async (event = {}) => {
         const res = await db.collection(COLLECTIONS.PHOTOS).doc(photoId).get();
         const photo = res.data;
         if (!photo) return fail('照片记录不存在');
-        await db.collection(COLLECTIONS.PHOTOS).doc(photoId).update({
-          data: { quality: QUALITY.AMBIGUOUS, reviewStatus: REVIEW.PENDING, updateTime: nowDate() },
-        });
+        // 不要在这里改 quality/reviewStatus：
+        // 早期先改成 ambiguous/pending 再排队，而任务 payload 字段名（catIds/fileIds）
+        // worker 根本不认（它只认 items）→ 重检从未发生，管理员的复核结论却被清掉了。
+        // 现在把 box 一起带上，worker 按 items + redetect 真正重跑。
         await db.collection(COLLECTIONS.TASKS).add({
           data: {
             type: 'detect_photos', status: 'pending', priority: TASK_PRIORITY.detect_photos,
-            payload: { catIds: [photo.catId], fileIds: [photo.fileId], redetect: true },
+            payload: {
+              items: [{ catId: photo.catId, fileId: photo.fileId, box: photo.box || null }],
+              redetect: true,
+            },
             attempts: 0, progress: 0, createTime: nowDate(), updateTime: nowDate(),
           },
         });

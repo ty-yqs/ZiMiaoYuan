@@ -22,7 +22,7 @@
       <text class="tip">· 有多只猫？我们会让你先选你想认的那一只</text>
       <text class="tip">· 已认识 {{knownCats}} 只猫咪，新面孔会标记为「不认识」</text>
       <text class="tip">· 新面孔可以直接去建档，照片会自动带上</text>
-      <text class="tip">· 每日 0:00 自动使用新增的数据更新识别模型</text>
+      <text class="tip">· 每日 00:30 自动检查并更新识别模型</text>
     </view>
   </block>
 

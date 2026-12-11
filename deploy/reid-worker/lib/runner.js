@@ -44,10 +44,11 @@ function createRunner(deps) {
 
     switch (task.type) {
       case 'detect_photos': {
-        const items = (task.payload && task.payload.items) || await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
+        const items = (task.payload && task.payload.items)
+          || await gallery.nextDetectBatch(cfg, workMeta, cfg.detectBatch);
         if (!items.length) return { skipped: true, reason: '没有待检测照片' };
         const forceRedetect = !!(task.payload && task.payload.redetect);
-        const res = await pipeline.detectPhotos(cfg, meta, items, metaInfo.engine, progress, { force: forceRedetect });
+        const res = await pipeline.detectPhotos(cfg, workMeta, items, metaInfo.engine, progress, { force: forceRedetect });
 
         // 只有真的产出了新的可用框才需要重建索引（全 skipped 时重建纯属浪费）
         if (res.ok > 0) {
@@ -61,8 +62,17 @@ function createRunner(deps) {
       }
 
       case 'embed_photos': {
-        const items = (task.payload && task.payload.items) || await gallery.nextEmbedBatch(cfg, workMeta, cfg.embedBatch);
+        const items = (task.payload && task.payload.items)
+          || await gallery.nextEmbedBatch(cfg, workMeta, cfg.embedBatch);
         if (!items.length) return { skipped: true, reason: '没有待提特征照片' };
+        // payload 里带的是「后台刚改过的框」，必须用它而不是库里旧的 box。
+        // pipeline.embedPhotos 以 item.box 为准，所以这里做一次规范化。
+        for (const it of items) {
+          if (it && it.box && (!Array.isArray(it.box) || it.box.length !== 4)) {
+            log.warn(`忽略非法 box（${JSON.stringify(it.box)}），改为查询当前记录`);
+            delete it.box;
+          }
+        }
         const res = await pipeline.embedPhotos(cfg, workMeta, items, metaInfo.engine, progress);
         if (res.added > 0) {
           await tasks.enqueue({ type: 'build_index', payload: { reason: 'embed' }, dedupe: true });

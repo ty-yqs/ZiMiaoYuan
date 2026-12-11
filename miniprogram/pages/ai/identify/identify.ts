@@ -59,7 +59,7 @@ Page({
         return;
       }
     } else {
-      this.setData({ stage: 'error', errMsg: '加载失败，请下拉重试' });
+      this.setData({ stage: 'error', errMsg: '加载失败，请点下面的按钮重试' });
       return;
     }
 
@@ -137,11 +137,22 @@ Page({
         success: (info) => {
           const ratio = info.height / info.width;
           const sys = wx.getSystemInfoSync();
-          const width = sys.windowWidth - 48; // 页面左右 padding
+          // 页面 padding 是 24rpx（左右各一份）。rpx→px 换算：1rpx = windowWidth/750 px。
+          // 早期写成 `windowWidth - 48`（当 48px 用），实际只该减 48rpx≈24px，
+          // 于是 stageHeight 偏小、图片被 overflow 裁掉底部，检测框百分比基准变小 → 框整体下移错位。
+          const rpx2px = sys.windowWidth / 750;
+          const width = sys.windowWidth - 48 * rpx2px;
           this.setData({ imgRatio: ratio, stageHeight: Math.round(width * ratio) });
           resolve();
         },
-        fail: () => resolve(),
+        fail: () => {
+          // 拿不到图片尺寸时也要给一个兜底高度，否则 stage 高度为 0，页面一片空白
+          const sys = wx.getSystemInfoSync();
+          const rpx2px = sys.windowWidth / 750;
+          const width = sys.windowWidth - 48 * rpx2px;
+          this.setData({ imgRatio: 1.333, stageHeight: Math.round(width * 1.333) });
+          resolve();
+        },
       });
     });
   },
@@ -182,7 +193,7 @@ Page({
         REID_NOT_READY: '识猫功能正在准备中',
         BAD_IMAGE: '这张图读不了，换一张试试',
         TOO_LARGE: '图片太大，换一张试试',
-        BAD_BOX: '框选区域无效，重新点一下',
+        BAD_BOX: '这只猫太小了，靠近一点重拍或换一只',
         TIMEOUT: '这次没看清，换一张试试',
         NO_LOGIN: '请先登录',
       };
@@ -219,7 +230,9 @@ Page({
       latencyMs: d.latencyMs || 0,
       catCount: d.catCount || 1,
       detections: this.buildBoxes(d.detections || []),
-      selectedIndex: 0,
+      // 保留用户点选的那只（onPickBox 里已设置），不要无条件复位成 0：
+      // 点第 3 只猫却高亮第 1 个框，会让用户以为识别错了对象。
+      selectedIndex: this.data.selectedIndex,
     });
   },
 
@@ -240,6 +253,7 @@ Page({
    * 多猫：点框即识别（少一次「确认」点击）
    */
   async onPickBox(e: WechatMiniprogram.TouchEvent) {
+    if (this.guardBusy()) return;
     const index = Number(e.currentTarget.dataset.index);
     const box = this.data.detections[index] && this.data.detections[index].box;
     if (!box) return;
@@ -278,6 +292,7 @@ Page({
 
   /** 整图兜底（检测没找到猫但用户确信有） */
   async onAllowFullImage() {
+    if (this.guardBusy()) return;
     if (!this.data.photoFileId) return;
     await this.callIdentify({ fileId: this.data.photoFileId, allowFullImage: true } as any);
   },
@@ -297,6 +312,15 @@ Page({
   },
 
   /** 只让流程中的按钮响应，避免连点 */
+  /** 统一入口：正在处理时直接忽略，避免并发请求乱序覆盖结果 */
+  guardBusy(): boolean {
+    if (this.isBusy()) {
+      console.warn('[identify] 正在处理中，忽略重复操作');
+      return true;
+    }
+    return false;
+  },
+
   isBusy() {
     const s = this.data.stage;
     return s === 'uploading' || s === 'detecting' || s === 'identifying';
