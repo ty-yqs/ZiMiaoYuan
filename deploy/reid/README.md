@@ -172,9 +172,51 @@ node bin/debug-detect.js --limit 12   # 生成检测结果拼图，肉眼验证�
 
 ### 4.2 训练
 
+#### 每天 00:30 自动检查（默认开启）
+
+Worker 常驻进程里内置了日程，**每天 00:30（服务器本地时间）自动检查一次数据有没有变化，
+有变化就训练出一个新模型版本并自动重建索引**。不需要系统 cron、不需要 sudo。
+
+判定逻辑（见 `lib/schedule.js`）：
+
+| 步骤 | 行为 |
+|---|---|
+| 时间 | 未到 00:30 直接返回，零 DB 操作 |
+| 每天一次 | 用 `reid_sync_state.trainCheckDay` 原子占位；多 Worker 或频繁重启也只跑一次 |
+| 有新数据？ | 计算数据指纹 `sha1(catId + sha1(fileId) + box)`，与**上次成功训练记录**的 `dataSignature` 比较；相同则跳过，不占 GPU |
+| 去重 | 已有排队/执行中的 `train` 任务就不再入队 |
+| 训练 | 自动挑最空闲 GPU；显存不够则任务回队轮巡 |
+| 质量门禁 | 新模型 val mAP 若比上一版低超过 `REID_TRAIN_MIN_MAP_DELTA`（默认 0.05），**只存 candidate 不切线上**，避免无人值守越训越差 |
+| 通过后 | 切 `reid_index_meta` → 全库重提特征 → 重建 pack → 30 秒内线上生效 |
+
+配置（`~/.config/reid-worker/env`）：
+
 ```bash
-node bin/run-one.js --enqueue train      # 入队
-node bin/run-one.js --type train         # 立即执行（或等 Worker 自己认领）
+REID_TRAIN_AUTO=true              # 关掉就只保留手动训练
+REID_TRAIN_SCHEDULE=00:30         # 每天触发时刻（服务器本地时间）
+REID_TRAIN_MIN_MAP_DELTA=0.05     # 门禁：允许的 val mAP 下降幅度
+```
+
+查状态 / 演练（不写库 / 立刻按 00:30 判定一次）：
+
+```bash
+node bin/check-train-schedule.js             # 看当前状态与数据指纹对比
+node bin/check-train-schedule.js --dry-run   # 只算差异，不占位、不入队
+node bin/check-train-schedule.js --run-now   # 把此刻当成 00:30 走一遍真实判定
+```
+
+实测日志（数据没变化时）：
+
+```
+[schedule] 每日训练检查：数据无变化（指纹 6e4d14ce59bf），不训练
+```
+
+#### 手动训练
+
+```bash
+node bin/run-one.js --enqueue train      # 入队（等 Worker 认领）
+node bin/run-one.js --type train         # 立即执行
+node bin/run-one.js --type train --force # 同一份数据也强制重训（跳过「已训过」复用）
 ```
 
 - **进程管理**：`./run.sh start|stop|restart|status|logs`，用 pidfile 而不是 pkill
