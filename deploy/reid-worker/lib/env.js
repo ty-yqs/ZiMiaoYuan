@@ -46,8 +46,13 @@ function loadConfig(extra = {}) {
   const fileEnv = loadEnvFile(extra.envFile || process.env.REID_ENV_FILE || DEFAULT_ENV_FILE);
   const merged = { ...fileEnv, ...process.env };
 
+  // 仓库根目录：deploy/reid-worker/lib/env.js → ../../..
+  const repoRoot = path.resolve(__dirname, '../../..');
+
+  // 默认把训练/推理产物放**项目目录内**（<repo>/reid-data），而不是 ~/reid-data：
+  // 换机器/换用户不会丢，且 .gitignore 已忽略整个目录。
   const dataDir = path.resolve(
-    merged.REID_DATA_DIR || path.join(os.homedir(), 'reid-data')
+    merged.REID_DATA_DIR || path.join(repoRoot, 'reid-data')
   );
 
   const cfg = {
@@ -77,7 +82,7 @@ function loadConfig(extra = {}) {
     stateFile: path.join(dataDir, 'state.json'),
 
     pythonBin: merged.REID_PYTHON || 'python',
-    repoRoot: path.resolve(__dirname, '../../..'),
+    repoRoot,
   };
 
   return cfg;

@@ -15,7 +15,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DATA_DIR="${REID_DATA_DIR:-$HOME/reid-data}"
+# 默认放到项目内：<repo>/reid-data（run.sh 在 deploy/reid-worker 下）
+DATA_DIR="${REID_DATA_DIR:-$(cd "$HERE/../.." && pwd)/reid-data}"
 PID_FILE="$DATA_DIR/worker.pid"
 LOG_FILE="$DATA_DIR/logs/worker.log"
 ENV_FILE="${REID_ENV_FILE:-$HOME/.config/reid-worker/env}"
