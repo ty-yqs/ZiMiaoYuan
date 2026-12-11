@@ -52,7 +52,7 @@ async function main() {
   console.log(`任务      : pending=${taskAgg.pending} running=${taskAgg.running} done=${taskAgg.done} failed=${taskAgg.failed}`);
 
   try {
-    const w = await db.collection(COLLECTIONS.WORKERS).limit(5).get();
+    const w = await db.collection(COLLECTIONS.WORKERS).orderBy('lastSeen', 'desc').limit(5).get();
     for (const x of w.data || []) {
       const online = x.lastSeen && (Date.now() - new Date(x.lastSeen).getTime() < 120000);
       console.log(`worker    : ${x._id} ${online ? '在线' : '离线'}  模型=${x.modelVersion || '-'} 队列=${x.queueDepth || 0} 最后心跳=${x.lastSeen || '-'}`);

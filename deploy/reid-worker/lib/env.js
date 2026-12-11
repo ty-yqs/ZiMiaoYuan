@@ -60,7 +60,11 @@ function loadConfig(extra = {}) {
     secretId: merged.TCB_SECRET_ID || merged.SecretId || merged.SECRET_ID || '',
     secretKey: merged.TCB_SECRET_KEY || merged.SecretKey || merged.SECRET_KEY || '',
 
-    workerId: merged.REID_WORKER_ID || `${os.hostname()}-${process.pid}`,
+    // 注意：默认值**不能带 pid**。带 pid 时每次重启都会生成一个新的 worker 记录，
+    // reid_workers 里会越积越多历史行，后台按 limit 取前 N 条就会「全是离线」——
+    // 实测踩到（11 条历史记录，真正在线的那条被挤出显示窗口）。
+    // 一台机器一个 Worker，用主机名做稳定身份；多实例请显式设 REID_WORKER_ID。
+    workerId: merged.REID_WORKER_ID || os.hostname(),
     // 'auto' = 每次训练自动挑最空闲的卡
     gpuId: String(merged.REID_GPU_ID || 'auto'),
     gpuMinFreeMb: num(merged.REID_GPU_MIN_FREE_MB, 8000),

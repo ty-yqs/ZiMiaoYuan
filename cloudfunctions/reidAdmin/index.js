@@ -127,8 +127,15 @@ exports.main = async (event = {}) => {
       case 'status': {
         const meta = await getMeta(db);
         let workers = [];
+        let workerOnlineCount = 0;
         try {
-          const res = await db.collection(COLLECTIONS.WORKERS).limit(10).get();
+          // 必须按 lastSeen 倒序 + 只看最近心跳：
+          // 之前 limit(10) 不带排序，历史残留记录会把真正在线的那条挤出窗口，
+          // 后台就显示「全部离线」（其实 Worker 活得好好的）。
+          const res = await db.collection(COLLECTIONS.WORKERS)
+            .orderBy('lastSeen', 'desc').limit(10).get();
+          workerOnlineCount = (res.data || []).filter(w => w.lastSeen
+            && (Date.now() - new Date(w.lastSeen).getTime() < 120000)).length;
           workers = (res.data || []).map(w => ({
             workerId: w._id,
             lastSeen: w.lastSeen || null,
@@ -158,7 +165,8 @@ exports.main = async (event = {}) => {
         return success({
           meta,
           settings,
-          workers,
+          workers: workers.filter(w => w.online).concat(workers.filter(w => !w.online).slice(0, 3)),
+          workerOnlineCount,
           queue: { pending, running, failed },
           cleaning: { ok: okCount, multi_cat: multiCount, no_cat: noCatCount },
           embeddings: embCount,
