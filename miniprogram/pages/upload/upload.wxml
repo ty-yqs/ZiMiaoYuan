@@ -34,6 +34,30 @@
     </view>
   </view>
 
+  <!-- ==================== 查重（拍照识猫 Re-ID，不依赖付费 AI） ==================== -->
+  <view class="card ai-card" wx:if="{{!targetCatId && (aiDupChecking || aiDup)}}">
+    <view class="ai-head">
+      <text class="ai-title">🔍 是不是已经建过档</text>
+      <text class="ai-sub">和全库档案比对照片里的猫，避免重复建卡</text>
+    </view>
+
+    <view class="ai-dup-checking" wx:if="{{aiDupChecking}}">正在和全库档案比对…</view>
+
+    <view class="ai-dup {{aiDup.strong ? 'ai-dup-strong' : ''}}" wx:elif="{{aiDup}}">
+      <text class="ai-dup-title">{{aiDup.strong ? '很可能是同一只' : '可能已经建过档'}}</text>
+      <text class="ai-dup-text">{{aiDup.reason}}</text>
+      <view class="ai-dup-seeds" wx:if="{{aiDup.topK.length > 1}}">
+        <text class="ai-dup-seed" wx:for="{{aiDup.topK}}" wx:key="catId">· {{item.catName}} {{item.scoreText}}{{index === 0 ? '（最像）' : ''}}</text>
+      </view>
+      <text
+        class="ai-dup-link"
+        wx:if="{{aiDup.catId}}"
+        data-catid="{{aiDup.catId}}"
+        catch:tap="onOpenDupCat"
+      >查看「{{aiDup.catName || '该档案'}}」 →</text>
+    </view>
+  </view>
+
   <!-- ==================== 猫探长 AI 预填 ==================== -->
   <view class="card ai-card" wx:if="{{!targetCatId && aiOpen}}">
     <view class="ai-head">
@@ -50,22 +74,6 @@
 
     <view class="ai-error" wx:if="{{aiError}}">
       <text>{{aiError}}</text>
-    </view>
-
-    <view class="ai-dup-checking" wx:if="{{aiDupChecking}}">🔍 正在和全库档案比对…</view>
-
-    <view class="ai-dup {{aiDup.strong ? 'ai-dup-strong' : ''}}" wx:elif="{{aiDup}}">
-      <text class="ai-dup-title">🔍 {{aiDup.strong ? '很可能是同一只' : '可能已经建过档'}}</text>
-      <text class="ai-dup-text">{{aiDup.reason}}</text>
-      <view class="ai-dup-seeds" wx:if="{{aiDup.topK.length > 1}}">
-        <text class="ai-dup-seed" wx:for="{{aiDup.topK}}" wx:key="catId">· {{item.catName}} {{item.scoreText}}{{index === 0 ? '（最像）' : ''}}</text>
-      </view>
-      <text
-        class="ai-dup-link"
-        wx:if="{{aiDup.catId}}"
-        data-catid="{{aiDup.catId}}"
-        catch:tap="onOpenDupCat"
-      >查看「{{aiDup.catName || '该档案'}}」 →</text>
     </view>
 
     <view class="ai-tags" wx:if="{{aiApplied}}">

@@ -128,6 +128,23 @@ node bin/bootstrap.js \
 
 ### 3.4 部署云函数
 
+> ⚠️ **部署 AI 函数（aiVision 等）前必须先同步它的 `lib/`**
+> `cloudfunctions/*/lib/` 是 `scripts/sync-ai-common.js` 生成的副本、已被 gitignore，
+> 而 `scripts/` 本身也不进仓库（里面混有本地评估产物）。
+> 所以**在服务器上直接 `tcb fn deploy aiVision` 会把函数打成缺依赖的坏包**
+> （报 `Cannot find module './lib/config'`）。正确做法二选一：
+>
+> ```bash
+> # 本机生成，再同步到服务器
+> node scripts/sync-ai-common.js
+> rsync -az cloudfunctions/aiVision/lib/ <server>:<repo>/cloudfunctions/aiVision/lib/
+> # 然后才能在服务器上 deploy（或直接从本机 deploy）
+> ```
+>
+> 识猫的两个函数（`reidIdentify`/`reidAdmin`）不受影响：它们的 `lib/` 由
+> `deploy/reid/scripts/sync-reid-common.js` 生成，这个脚本在仓库里。
+
+
 ```bash
 node deploy/reid/scripts/build-function.js     # 打包（复用已裁剪 ORT，约 16s）
 # 依赖已打进包 → installDependency 必须 false

@@ -38,6 +38,9 @@ Page({
       topK?: Array<{ catId: string; catName: string; scoreText: string; color?: string }>;
     },
     aiDupChecking: false,
+    // 查重走 Re-ID，与「付费 AI 总开关 aiOpen」解耦：只要识猫开放且索引就绪就能用
+    reidOpen: false,
+    reidReady: false,
     aiHint: {} as Record<string, string>,   // 置信度与理由（展示用）
     aiPrefillFileId: '',     // 已上传的图（复用以避免重复上传）
     aiPrefillSource: '',     // 对应本地临时路径
@@ -100,7 +103,11 @@ Page({
   async checkSubmitPermission() {
     const res = await apiGetSettings();
     if (res.code !== 0 || !res.data) return;
-    this.setData({ aiOpen: res.data.aiOpen !== false });
+    this.setData({
+      aiOpen: res.data.aiOpen !== false,
+      reidOpen: res.data.reidOpen === true,
+      reidReady: res.data.reidReady === true,
+    });
     const isRecord = !!this.data.targetCatId;
     const allowed = isRecord
       ? res.data.recordsOpen === true
@@ -121,6 +128,39 @@ Page({
     }
   },
 
+  /**
+   * 把本地图传到云存储并返回 fileID（同一张图只传一次）
+   * 预填与查重共用，避免用户点两下就传两遍。
+   */
+  async ensureUploaded(source: string): Promise<string> {
+    if (this.data.aiPrefillSource === source && this.data.aiPrefillFileId) {
+      return this.data.aiPrefillFileId;
+    }
+    let localPath = source;
+    try {
+      const compressed = await wx.compressImage({ src: source, quality: 80 });
+      localPath = compressed.tempFilePath;
+    } catch (e) { /* 压缩失败用原图 */ }
+    const cloudPath = `${config.STORAGE_PREFIX.RECORD_PHOTO}ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const up = await wx.cloud.uploadFile({ cloudPath, filePath: localPath });
+    this.setData({ aiPrefillFileId: up.fileID, aiPrefillSource: source });
+    return up.fileID;
+  },
+
+  /** 选到第一张图就自动查重（不等用户点 AI 按钮） */
+  async autoCheckDuplicate() {
+    if (this.data.targetCatId) return;              // 给已有猫加记录，不需要查重
+    if (!this.data.reidOpen || !this.data.reidReady) return;
+    const source = this.data.photos[0];
+    if (!source) return;
+    try {
+      const fileId = await this.ensureUploaded(source);
+      await this.checkDuplicate(fileId);
+    } catch (e) {
+      console.warn('[Upload] 自动查重失败:', e);
+    }
+  },
+
   /** 选择图片 */
   async onChooseImage() {
     try {
@@ -131,9 +171,12 @@ Page({
         return;
       }
       const res = await chooseImage(remaining);
+      const before = this.data.photos.length;
       this.setData({
         photos: [...this.data.photos, ...res.tempFilePaths],
       });
+      // 第一次加图就顺手查重：用户拍完立刻知道「是不是已经建过档」
+      if (before === 0) this.autoCheckDuplicate();
     } catch (err) {
       // 用户取消选择
     }
@@ -144,7 +187,8 @@ Page({
     const { index } = e.currentTarget.dataset;
     const photos = [...this.data.photos];
     photos.splice(index, 1);
-    this.setData({ photos });
+    // 照片变了，之前的查重结论就不成立了，清掉避免误导
+    this.setData({ photos, aiDup: null, aiDupChecking: false });
   },
 
   /** 压缩图片列表，返回压缩后的临时文件路径 */
@@ -275,21 +319,7 @@ Page({
 
     try {
       // 同一张图复用已上传的 fileID，避免重复占用存储
-      let fileId = '';
-      if (this.data.aiPrefillSource === source && this.data.aiPrefillFileId) {
-        fileId = this.data.aiPrefillFileId;
-      } else {
-        let localPath = source;
-        try {
-          const compressed = await wx.compressImage({ src: source, quality: 80 });
-          localPath = compressed.tempFilePath;
-        } catch (e) {
-          // 压缩失败就用原图
-        }
-        const cloudPath = `${config.STORAGE_PREFIX.RECORD_PHOTO}ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
-        const up = await wx.cloud.uploadFile({ cloudPath, filePath: localPath });
-        fileId = up.fileID;
-      }
+      const fileId = await this.ensureUploaded(source);
 
       const res = await aiVisionPrefill({ imageFileId: fileId, mode: 'draft' });
 
@@ -372,6 +402,9 @@ Page({
 
       this.setData({
         aiDupChecking: false,
+    // 查重走 Re-ID，与「付费 AI 总开关 aiOpen」解耦：只要识猫开放且索引就绪就能用
+    reidOpen: false,
+    reidReady: false,
         aiDup: {
           catId: top.catId,
           catName: top.catName || '未命名猫咪',
