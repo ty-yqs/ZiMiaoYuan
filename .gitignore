@@ -1,5 +1,5 @@
 # npm dependencies
-*/node_modules/
+node_modules/
 
 # WeChat mini program npm build output
 miniprogram_npm/
