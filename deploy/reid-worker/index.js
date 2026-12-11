@@ -27,6 +27,7 @@ const indexer = require('./lib/indexer');
 const trainer = require('./lib/trainer');
 const schedule = require('./lib/schedule');
 const { createRunner } = require('./lib/runner');
+const activation = require('./lib/activation');
 const engineMod = require('./lib/engine');
 const health = require('./lib/health');
 const { RetryLater } = require('./lib/gpu');
@@ -83,7 +84,9 @@ async function shouldScan() {
 
 async function doScan(meta) {
   try {
-    const stats = await gallery.syncGallery(cfg, meta, { full: false });
+    // 按「目标版本」扫描：若存在待启用模型，要提的是它的特征（线上仍用旧模型服务）
+  const { meta: targetMeta } = await activation.resolveTarget(meta);
+  const stats = await gallery.syncGallery(cfg, targetMeta, { full: false });
     lastScanAt = Date.now();
     // 注意：这里必须用 update 而不是 set。
     // 同一个 state 文档里还有 lastTrainAt / lastTrainVersion / trainCheckDay，

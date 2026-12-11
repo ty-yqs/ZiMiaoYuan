@@ -18,6 +18,7 @@ const { COLLECTIONS, QUALITY, REVIEW } = require('./reid/config');
 const tcb = require('./tcb');
 const dataset = require('./dataset');
 const evalSplit = require('./evalSplit');
+const activation = require('./activation');
 const log = require('./log')('trainer');
 const gpu = require('./gpu');
 
@@ -472,44 +473,28 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     }
 
     if (gatePassed) {
-      // 切 meta 到新模型：pack 先清空，等全库重提特征后由 build_index 发布
-      const nextMeta = {
-        ...meta,
-        _id: 'active',
-        modelVersion: version,
+      // ===== 蓝绿：只登记「待启用」，不立刻改 meta =====
+      //
+      // 早期做法是当场改 meta.modelVersion 并把 packFileId 清空，
+      // 于是「训练完成」到「新 pack 建好」这 10 分钟里线上 search 抛 NOT_READY，
+      // 每晚自动训练都等于每晚停服 10 分钟。
+      // 现在线上继续用旧模型+旧 pack，等新索引就绪后由 indexer 一次性原子切换。
+      await activation.setPending({
+        version,
         modelFileId: fileID,
         modelSha256,
         dim: newDim,
         inputSize,
-        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP, evalMode: 'fixed', gate: gateInfo, evalSplitFingerprint: ds.evalSplitFingerprint || '' },
-        packFileId: '',
-        packSha256: '',
-        catCount: 0,
-        photoCount: 0,
-        updatedAt: now,
-      };
-      await tcb.coll(COLLECTIONS.META).doc('active').set({ data: nextMeta });
-
-      // 新模型默认启用；同类型的旧版本降为 candidate（后台据此显示「候选」）
-      try {
-        await tcb.coll(COLLECTIONS.MODELS)
-          .where({ kind: 'reid', version: tcb.getDB().command.neq(version) })
-          .update({ status: 'candidate', updateTime: now });
-      } catch (e) { log.warn(`同步旧模型 status 失败（不影响切换）: ${e.message}`); }
-
-      // 切模型后，旧版本的向量一律下线：
-      // 对新 pack 没影响（pack 按 modelVersion 过滤），但会让统计/自检查看到一堆
-      // 「active 却维度不对」的历史行，很容易被误判成 bug。
-      try {
-        await tcb.coll(COLLECTIONS.EMBEDDINGS)
-          .where({ active: true, modelVersion: tcb.getDB().command.neq(version) })
-          .update({ active: false, updateTime: new Date() });
-      } catch (e) {
-        log.warn(`下线旧版本向量失败（不影响建索引）: ${e.message}`);
-      }
-      log.info(`质量门禁通过，已切到新模型 ${version}（dim=${newDim}）`);
+        detectorVersion: meta.detectorVersion,
+        detectorFileId: meta.detectorFileId,
+        detectorSha256: meta.detectorSha256,
+        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP, evalMode: 'fixed', gate: gateInfo },
+        gate: gateInfo,
+        fromVersion: (meta && meta.modelVersion) || '',
+      });
+      log.info(`质量门禁通过：${version} 已上传并排入启用队列（线上继续服务 ${meta.modelVersion}，无中断）`);
     } else {
-      log.warn(`质量门禁未通过，保留旧模型，新版本 ${version} 标记为 candidate：${gateReason}`);
+      log.warn(`质量门禁未通过，仅上传不启用，新版本 ${version} 标记为 candidate：${gateReason}`);
     }
 
     // 记录训练 run
@@ -548,7 +533,10 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     return {
       version, modelFileId: fileID, modelSha256, metrics,
       datasetHash: ds.datasetHash, dataSignature: ds.dataSignature,
-      gated: !gatePassed, gateReason,
+      gated: !gatePassed,
+      // 门禁通过 = 已登记待启用（蓝绿），此时线上仍是旧版本
+      pendingActivation: gatePassed,
+      gateReason,
       gpu: gpuInfo.index, durationMs: Date.now() - startedAt,
     };
   } finally {

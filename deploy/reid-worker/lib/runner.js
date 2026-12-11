@@ -9,6 +9,8 @@
  */
 
 const { RetryLater } = require('./gpu');
+const activation = require('./activation');
+const log = require('./log')('runner');
 const { COLLECTIONS } = require('./reid/config');
 
 /**
@@ -33,6 +35,13 @@ function createRunner(deps) {
 
     const progress = (p) => tasks.reportProgress(task, p * 100).catch(() => {});
 
+    // 检测/提特征必须按「目标模型版本」算：
+    // 训练产出更好模型后，它先进入 pending（线上仍用旧模型服务），
+    // 这里要算的是 pending 版本的向量，才能建出可切换的新 pack。
+    // build_index 自己会再解析一次目标（它还要做原子切换）。
+    const target = await activation.resolveTarget(meta);
+    const workMeta = target.meta;
+
     switch (task.type) {
       case 'detect_photos': {
         const items = (task.payload && task.payload.items) || await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
@@ -40,8 +49,10 @@ function createRunner(deps) {
         const forceRedetect = !!(task.payload && task.payload.redetect);
         const res = await pipeline.detectPhotos(cfg, meta, items, metaInfo.engine, progress, { force: forceRedetect });
 
-        // 有新 OK 图 → 排索引重建；还有待检测的图 → 继续排下一批
-        await tasks.enqueue({ type: 'build_index', payload: { reason: 'detect' }, dedupe: true });
+        // 只有真的产出了新的可用框才需要重建索引（全 skipped 时重建纯属浪费）
+        if (res.ok > 0) {
+          await tasks.enqueue({ type: 'build_index', payload: { reason: 'detect' }, dedupe: true });
+        }
         if (res.ok > 0) {
           const next = await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
           if (next.length) await tasks.enqueue({ type: 'detect_photos', payload: { items: next } });
@@ -50,9 +61,9 @@ function createRunner(deps) {
       }
 
       case 'embed_photos': {
-        const items = (task.payload && task.payload.items) || await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
+        const items = (task.payload && task.payload.items) || await gallery.nextEmbedBatch(cfg, workMeta, cfg.embedBatch);
         if (!items.length) return { skipped: true, reason: '没有待提特征照片' };
-        const res = await pipeline.embedPhotos(cfg, meta, items, metaInfo.engine, progress);
+        const res = await pipeline.embedPhotos(cfg, workMeta, items, metaInfo.engine, progress);
         if (res.added > 0) {
           await tasks.enqueue({ type: 'build_index', payload: { reason: 'embed' }, dedupe: true });
           const next = await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
@@ -77,8 +88,15 @@ function createRunner(deps) {
           force: !!(task.payload && task.payload.force),
           expectConfigKey: (task.payload && task.payload.configKey) || '',
         });
-        // 门禁未通过时没有切换模型，重建索引没有意义（还会把旧模型的索引重发一遍）
+        // 门禁未通过：没有待启用模型，重建索引没有意义（还会把旧索引重发一遍）
         if (res && res.gated) return res;
+        // 同一份数据已训过（复用旧版本）：也不需要重建
+        if (res && res.skipped) return res;
+        // 有 pending（更好模型）→ 立刻按新版本排提特征，避免等下一轮扫描
+        if (res && res.pendingActivation) {
+          const stats = await gallery.syncGallery(cfg, workMeta, {});
+          log.info(`待启用版本 ${res.version} 已排入提特征队列：待检测 ${stats.toDetect} / 待提特征 ${stats.toEmbed}`);
+        }
         await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain' }, dedupe: true });
         return res;
       }

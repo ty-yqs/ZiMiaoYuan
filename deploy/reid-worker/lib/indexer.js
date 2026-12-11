@@ -126,8 +126,16 @@ async function checkPublishGuard(cfg, meta, cats) {
   return { ok: true, prevCats, prevPhotos, expected, newPhotos };
 }
 
-async function buildAndPublish(cfg, meta) {
+async function buildAndPublish(cfg, metaCurrent) {
   const startedAt = Date.now();
+
+  // ===== 目标版本 =====
+  // 有 pending（训练产出的更好模型）就按 pending 建索引，建成后原子切换；
+  // 否则就是刷新线上版本的索引。
+  const activation = require('./activation');
+  const { meta: targetMeta, pending, isPending } = await activation.resolveTarget(metaCurrent);
+  const meta = targetMeta;
+
   const rows = await loadVectors(meta);
   if (!rows.length) {
     // 还没提特征就建索引 = 没有意义；返回 skipped 而不是抛错，避免把任务烧成 failed
@@ -219,20 +227,52 @@ async function buildAndPublish(cfg, meta) {
     packBuiltAt: now,
     updatedAt: now,
   };
-  const cas = await tcb.coll(COLLECTIONS.META)
-    .where({
-      _id: META_ID,
-      modelVersion: meta.modelVersion,
-      detectorVersion: meta.detectorVersion,
-    })
-    .update({ data: packFields });
+
+  // 待启用版本：这一次 update 同时切「模型」+「索引」，
+  // 云函数下一次读 meta（30s 缓存）就整体生效，中间不存在「新模型 + 旧索引」的空窗。
+  const switchFields = isPending ? {
+    modelVersion: meta.modelVersion,
+    modelFileId: meta.modelFileId,
+    modelSha256: meta.modelSha256,
+    dim,
+    inputSize: pack.inputSize,
+    mean: pack.mean,
+    std: pack.std,
+    colorOrder: pack.colorOrder,
+    metrics: (pending && pending.metrics) || {},
+    ...packFields,
+  } : packFields;
+
+  // CAS：只有当 meta 仍是我们读到的那个线上版本时才写。
+  // 防止「建索引期间别人已经切了模型」导致把旧 pack 挂到新版本上。
+  const casWhere = isPending
+    ? { _id: META_ID, modelVersion: pending.fromVersion || metaCurrent.modelVersion, detectorVersion: meta.detectorVersion }
+    : { _id: META_ID, modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion };
+  const cas = await tcb.coll(COLLECTIONS.META).where(casWhere).update({ data: switchFields });
   const casUpdated = Number((cas && cas.stats && cas.stats.updated) || 0);
   if (casUpdated !== 1) {
     log.warn(`索引发布作废：meta 的 modelVersion/detectorVersion 已被并发修改（期望 ${meta.modelVersion}/${meta.detectorVersion}），`
       + '本次 pack 未挂到线上，稍后会按新版本重新建索引');
     return { skipped: true, reason: 'meta_changed_concurrently', modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion };
   }
-  const nextMeta = { ...meta, ...packFields };
+  const nextMeta = { ...metaCurrent, ...switchFields };
+
+  // 切换成功后：标记新版本 active、旧版本降级、清掉 pending
+  if (isPending) {
+    try {
+      const db = tcb.getDB();
+      await db.collection(COLLECTIONS.MODELS)
+        .where({ kind: 'reid', version: db.command.neq(meta.modelVersion) })
+        .update({ status: 'candidate', updateTime: now });
+      await db.collection(COLLECTIONS.MODELS)
+        .where({ kind: 'reid', version: meta.modelVersion })
+        .update({ status: 'active', updateTime: now });
+    } catch (e) {
+      log.warn(`切换后同步模型状态失败（不影响线上）: ${e.message}`);
+    }
+    await activation.clearPending('switched');
+    log.info(`蓝绿切换完成：线上模型 ${metaCurrent.modelVersion} → ${meta.modelVersion}（索引同步切换，无中断）`);
+  }
 
   // 版本快照（供后台「晋级/回滚」用的完整 meta）
   const snapshot = { ...nextMeta };
