@@ -125,6 +125,26 @@ function chunk(arr, size) {
  * @param {object} meta
  * @param {{full?:boolean}} opts
  */
+/**
+ * 索引指纹：决定「是否需要重建索引」
+ *
+ * 组成：模型版本 + 检测器版本 + 建库照片集合 + 影响打分的参数。
+ * 任何一项变了才需要重建；否则线上已经有正确的 pack，重复重建纯属浪费。
+ */
+function computeIndexSignature(meta, embeddedKeys, desired) {
+  const keys = [];
+  for (const k of desired.keys()) if (embeddedKeys.has(k)) keys.push(k);
+  keys.sort();
+  const parts = [
+    meta.modelVersion,
+    meta.detectorVersion,
+    meta.dim,
+    meta.tauAbs, meta.tauMargin, meta.tauHigh, meta.blendMaxCentroid,
+    keys.join(','),
+  ];
+  return require('./dataset').sha1(parts.join('|'));
+}
+
 async function syncGallery(cfg, meta, opts = {}) {
   // 自动加载固定评估集：保证评估照片始终在检索库里（否则评估 query 会渐渐算不出来）
   let split = opts.evalSplit;
@@ -166,14 +186,22 @@ async function syncGallery(cfg, meta, opts = {}) {
   let demoted = 0;
   const desiredKeys = new Set(desired.keys());
   const activeRows = await tcb.fetchAll(COLLECTIONS.EMBEDDINGS,
-    { modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion, active: true },
+    { modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion },
     { fields: { catId: true, fileId: true } });
-  for (const r of activeRows) {
-    if (!desiredKeys.has(key(r.catId, r.fileId))) {
-      await tcb.coll(COLLECTIONS.EMBEDDINGS)
-        .where({ catId: r.catId, fileId: r.fileId, modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion })
-        .update({ data: { active: false, updateTime: new Date() } }).catch(() => {});
-      demoted++;
+  const staleIds = activeRows
+    .filter(r => !desiredKeys.has(key(r.catId, r.fileId)))
+    .map(r => r._id)
+    .filter(Boolean);
+  // 批量置灰（每批 100 个），避免 N+1 写把同步拖成几分钟，并如实统计成功数
+  for (let i = 0; i < staleIds.length; i += 100) {
+    const chunkIds = staleIds.slice(i, i + 100);
+    try {
+      const res = await tcb.coll(COLLECTIONS.EMBEDDINGS)
+        .where({ _id: tcb.getDB().command.in(chunkIds) })
+        .update({ data: { active: false, updateTime: new Date() } });
+      demoted += Number((res && res.stats && res.stats.updated) || 0);
+    } catch (e) {
+      log.warn(`置灰过期向量失败（${chunkIds.length} 条）: ${e.message}`);
     }
   }
 
@@ -207,24 +235,44 @@ async function syncGallery(cfg, meta, opts = {}) {
     }
   }
 
-  // 5) 全库覆盖检查：所有期望里的图都有当前版本向量 → 排 build_index
+  // 5) 索引是否需要重建？
+  //
+  // 早期这里是「没有待处理图片就排 build_index」——而稳态下永远没有待处理图片，
+  // 于是每 5 分钟扫描一次就重建一次：重新 gzip + 上传 9MB + 写 meta + 打穿云函数 30s 缓存，
+  // 云存储和本地缓存无限增长。现在改成比对「索引指纹」：
+  // 只有 (模型版本, 检测器版本, 向量集合, 阈值) 与线上已发布的不一致时才重建。
+  const indexSignature = computeIndexSignature(meta, embedded, desired);
   const missingAfter = toEmbed.length + toDetect.length;
-  if (!missingAfter) {
-    await tasks.enqueue({ type: 'build_index', payload: { reason: 'sync' }, priority: TASK_PRIORITY.build_index, dedupe: true });
+  let buildIndexQueued = false;
+  if (!missingAfter && indexSignature !== String(meta.indexSignature || '')) {
+    await tasks.enqueue({ type: 'build_index', payload: { reason: 'sync', indexSignature }, priority: TASK_PRIORITY.build_index, dedupe: true });
+    buildIndexQueued = true;
+  } else if (!missingAfter && indexSignature !== String(meta.indexSignature || '')) {
+    // 理论上不会到这里，保留分支便于排查
+    buildIndexQueued = false;
   }
 
   const stats = {
     cats, desiredPhotos: photos.length,
     toDetect: toDetect.length, toEmbed: toEmbed.length, demoted,
     enqueuedDetect, enqueuedEmbed,
+    indexSignature: indexSignature.slice(0, 12),
+    indexUpToDate: !buildIndexQueued && !missingAfter,
+    buildIndexQueued,
   };
   log.info(`sync: 猫=${cats} 期望=${photos.length} 待检测=${toDetect.length} 待提特征=${toEmbed.length} 下线=${demoted} 入队=${enqueuedDetect}+${enqueuedEmbed}`);
   return stats;
 }
 
+/** 兜底批次也要把评估集照片算进建库清单（否则评估 query 会渐渐取不到向量） */
+async function loadSplitSafe() {
+  try { return await require('./evalSplit').loadSplit(); } catch (e) { return null; }
+}
+
 /** 取下一批待检测的照片（任务 payload 为空时的兜底） */
 async function nextDetectBatch(cfg, meta, limit) {
-  const { photos } = await loadDesiredPhotos(cfg);
+  const split = await loadSplitSafe();
+  const { photos } = await loadDesiredPhotos(cfg, { evalSplit: split });
   const detected = await loadDetected(meta);
   const out = [];
   for (const p of photos) {
@@ -238,7 +286,8 @@ async function nextDetectBatch(cfg, meta, limit) {
 
 /** 取下一批待提特征的照片 */
 async function nextEmbedBatch(cfg, meta, limit) {
-  const { photos } = await loadDesiredPhotos(cfg);
+  const split = await loadSplitSafe();
+  const { photos } = await loadDesiredPhotos(cfg, { evalSplit: split });
   const detected = await loadDetected(meta);
   const embedded = await loadEmbedded(meta);
   const out = [];

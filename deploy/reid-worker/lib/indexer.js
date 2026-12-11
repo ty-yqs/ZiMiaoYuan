@@ -42,18 +42,28 @@ function l2normalizeInPlace(arr) {
 async function loadVectors(meta) {
   const rows = [];
   const pageSize = 100;
-  for (let page = 0; page < 500; page++) {
+  // 用 _id 游标分页而不是 skip：
+  // skip 在并发插入/删除（另一个 Worker 正在提特征）时会重复或漏行，
+  // 漏行会让 pack 少了向量却不报错（猫数看着正常，检索结果变差）。
+  let lastId = '';
+  for (let page = 0; page < 5000; page++) {
+    const db = tcb.getDB();
+    const _ = db.command;
+    const where = {
+      modelVersion: meta.modelVersion,
+      detectorVersion: meta.detectorVersion,
+    };
+    if (lastId) where._id = _.gt(lastId);
     const res = await tcb.coll(COLLECTIONS.EMBEDDINGS)
-      .where({
-        modelVersion: meta.modelVersion,
-        detectorVersion: meta.detectorVersion,
-      })
-      .field({ catId: true, fileId: true, vec: true, dim: true })
-      .skip(page * pageSize)
+      .where(where)
+      .orderBy('_id', 'asc')
+      .field({ _id: true, catId: true, fileId: true, vec: true, dim: true })
       .limit(pageSize)
       .get();
     const data = res.data || [];
+    if (!data.length) break;
     rows.push(...data);
+    lastId = data[data.length - 1]._id;
     if (data.length < pageSize) break;
   }
   return rows;
@@ -77,16 +87,43 @@ async function checkPublishGuard(cfg, meta, cats) {
   if (String(process.env.REID_INDEX_GUARD || '').toLowerCase() === 'off') {
     return { ok: true, prevCats, prevPhotos };
   }
-  // 当前没有已发布索引（首次部署）→ 不做限制
-  if (!meta.packFileId || !prevPhotos) return { ok: true, prevCats, prevPhotos };
 
-  if (cats.length < Math.ceil(prevCats / 2)) {
-    return { ok: false, reason: '猫数不足线上索引的一半', prevCats, prevPhotos };
+  // 覆盖面闸（最重要）：以「当前应该建库的照片数」为基准。
+  // 不能用 meta.photoCount 当基准——切换模型时它会被清零，
+  // 于是「切换后第一次 build_index」完全没有闸门，会把只embed了少量图的残缺 pack 发上线
+  // （实测事故：6 只猫 / 8 张图）。这里改用期望建库数，与 meta 计数无关。
+  let expected = 0;
+  try {
+    const gallery = require('./gallery');
+    const evalSplit = require('./evalSplit');
+    const split = await evalSplit.loadSplit();
+    const des = await gallery.loadDesiredPhotos(cfg, { evalSplit: split });
+    expected = des.photos.length;
+  } catch (e) {
+    log.warn(`计算期望建库数失败，跳过覆盖面闸: ${e.message}`);
   }
-  if (newPhotos < Math.ceil(prevPhotos / 2)) {
-    return { ok: false, reason: '照片数不足线上索引的一半', prevCats, prevPhotos };
+  const MIN_COVERAGE = Number(process.env.REID_INDEX_MIN_COVERAGE || 0.9);
+  if (expected > 0) {
+    const coverage = newPhotos / expected;
+    if (coverage < MIN_COVERAGE) {
+      return {
+        ok: false,
+        reason: `索引覆盖不足（${newPhotos}/${expected} = ${(coverage * 100).toFixed(1)}% < ${(MIN_COVERAGE * 100).toFixed(0)}%）`,
+        prevCats, prevPhotos, expected, newPhotos,
+      };
+    }
   }
-  return { ok: true, prevCats, prevPhotos };
+
+  // 相对闸：不允许比线上已发布的索引明显缩水（防止把好索引换成残缺索引）
+  if (meta.packFileId && prevPhotos) {
+    if (cats.length < Math.ceil(prevCats / 2)) {
+      return { ok: false, reason: '猫数不足线上索引的一半', prevCats, prevPhotos, expected, newPhotos };
+    }
+    if (newPhotos < Math.ceil(prevPhotos / 2)) {
+      return { ok: false, reason: '照片数不足线上索引的一半', prevCats, prevPhotos, expected, newPhotos };
+    }
+  }
+  return { ok: true, prevCats, prevPhotos, expected, newPhotos };
 }
 
 async function buildAndPublish(cfg, meta) {
@@ -169,28 +206,33 @@ async function buildAndPublish(cfg, meta) {
   const { fileID } = await tcb.uploadBuffer(cloudPath, gz);
 
   const now = new Date();
-  const nextMeta = {
-    ...meta,
-    _id: META_ID,
+  // 只写「索引相关字段」，且用 update + CAS：
+  // 以前是 `set({...meta})` 整篇覆盖，而 meta 是任务开始时读的快照。
+  // 建索引要几十秒，期间若有并发写（另一个 Worker 训练激活、后台校准阈值、switch-detector），
+  // 会被这份旧快照整体回滚：已经上线的新模型被静默降级、校准好的阈值丢失。
+  const packFields = {
     packFileId: fileID,
     packSha256,
     packBytes: gz.length,
-    dim,
-    inputSize: pack.inputSize,
-    mean: pack.mean,
-    std: pack.std,
-    colorOrder: pack.colorOrder,
-    blendMaxCentroid: pack.blendMaxCentroid,
-    tauAbs: pack.tauAbs,
-    tauMargin: pack.tauMargin,
-    tauHigh: pack.tauHigh,
     catCount: pack.catCount,
     photoCount: pack.photoCount,
     packBuiltAt: now,
     updatedAt: now,
   };
-
-  await tcb.coll(COLLECTIONS.META).doc(META_ID).set({ data: nextMeta });
+  const cas = await tcb.coll(COLLECTIONS.META)
+    .where({
+      _id: META_ID,
+      modelVersion: meta.modelVersion,
+      detectorVersion: meta.detectorVersion,
+    })
+    .update({ data: packFields });
+  const casUpdated = Number((cas && cas.stats && cas.stats.updated) || 0);
+  if (casUpdated !== 1) {
+    log.warn(`索引发布作废：meta 的 modelVersion/detectorVersion 已被并发修改（期望 ${meta.modelVersion}/${meta.detectorVersion}），`
+      + '本次 pack 未挂到线上，稍后会按新版本重新建索引');
+    return { skipped: true, reason: 'meta_changed_concurrently', modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion };
+  }
+  const nextMeta = { ...meta, ...packFields };
 
   // 版本快照（供后台「晋级/回滚」用的完整 meta）
   const snapshot = { ...nextMeta };
@@ -198,11 +240,13 @@ async function buildAndPublish(cfg, meta) {
   try {
     const exist = await tcb.coll(COLLECTIONS.MODELS)
       .where({ kind: 'reid', version: meta.modelVersion }).limit(1).get();
+    // 注意：不在这里改 status。active 只能由「切换 meta 的那次操作」决定，
+    // 否则一个迟到的旧版本 build_index 会把已被替换的模型重新标成 active，
+    // 出现两个 active、后台显示与实际不符。
     const doc = {
       kind: 'reid',
       version: meta.modelVersion,
       detectorVersion: meta.detectorVersion,
-      status: 'active',
       packFileId: fileID,
       packSha256,
       catCount: pack.catCount,

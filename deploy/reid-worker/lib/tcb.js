@@ -198,15 +198,38 @@ async function deleteFiles(fileIDs = []) {
 }
 
 /** 分页拉全量（云数据库单次上限 100） */
-async function fetchAll(collection, where = {}, { pageSize = 100, maxPages = 200, fields } = {}) {
+/**
+ * 全量读取（游标分页）
+ *
+ * 为什么不用 skip：集合被并发插入/删除时（Worker 正在提特征、管理员在审图），
+ * skip 分页会重复或漏行，而漏行会静默导致「训练/评估/索引少了数据」——
+ * 这类问题不报错、只表现为指标莫名变差。改成按 _id 游标前进。
+ *
+ * @param {string} collection
+ * @param {object} where
+ * @param {{pageSize?:number, maxPages?:number, fields?:object}} opts
+ * @returns {Promise<Array>}
+ */
+async function fetchAll(collection, where = {}, { pageSize = 100, maxPages = 500, fields } = {}) {
   const out = [];
+  const db = getDB();
+  const _ = db.command;
+  let lastId = '';
   for (let page = 0; page < maxPages; page++) {
-    let q = coll(collection).where(where).skip(page * pageSize).limit(pageSize);
-    if (fields) q = q.field(fields);
+    const w = { ...where };
+    if (lastId) w._id = _.gt(lastId);
+    let q = coll(collection).where(w).orderBy('_id', 'asc').limit(pageSize);
+    if (fields) q = q.field({ ...fields, _id: true });
     const res = await q.get();
     const rows = (res && res.data) || [];
+    if (!rows.length) break;
     out.push(...rows);
+    lastId = rows[rows.length - 1]._id;
     if (rows.length < pageSize) break;
+  }
+  if (out.length >= pageSize * maxPages) {
+    // tcb.js 是最底层模块，不引入 log（避免循环依赖），直接 console
+    console.warn(`[tcb] fetchAll(${collection}) 达到分页上限 ${maxPages} 页，结果可能被截断`);
   }
   return out;
 }

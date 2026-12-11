@@ -36,26 +36,20 @@ async function claimNext(workerId, types) {
   const _ = db.command;
   const where = { status: 'pending' };
   if (Array.isArray(types) && types.length) where.type = _.in(types);
+  // notBefore 必须下推到查询：只在内存里过滤前 10 条会「饿死」后面的可执行任务
+  // （队首全是退避中的任务时，第 11 条明明可执行也拿不到）
   const res = await db.collection(COLLECTIONS.TASKS)
     .where(where)
     .orderBy('priority', 'desc')
     .orderBy('createTime', 'asc')
-    .limit(10)
+    .limit(20)
     .get();
 
-  const candidates = res.data || [];
-  const t = now();
-  const task = candidates.find(x => !x.notBefore || new Date(x.notBefore).getTime() <= t.getTime());
-  if (!task) {
-    if (candidates.length) {
-      const next = candidates
-        .map(x => (x.notBefore ? new Date(x.notBefore).getTime() : 0))
-        .sort((a, b) => a - b)[0];
-      log.debug(`有 ${candidates.length} 个 pending，但都在退避中（最早 ${Math.max(0, Math.round((next - t.getTime()) / 1000))}s 后可领）`);
-    }
-    return null;
-  }
+  const candidates = (res.data || []).filter(x => !x.notBefore || new Date(x.notBefore).getTime() <= now().getTime());
+  if (!candidates.length) return null;
 
+  // CAS 失败（被别的 Worker 抢走）时继续试下一个候选，而不是直接空手而归
+  for (const task of candidates) {
   const leaseToken = `${workerId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const leaseMs = DEFAULT_LEASE_MS[task.type] || 3 * 60 * 1000;
   const upd = await db.collection(COLLECTIONS.TASKS)
@@ -73,9 +67,11 @@ async function claimNext(workerId, types) {
     });
 
   const updated = upd && upd.stats ? upd.stats.updated : 0;
-  if (updated !== 1) return null; // 被别人抢了
+  if (updated !== 1) continue;   // 被别人抢了 → 试下一个候选
 
   return { ...task, leaseToken, leaseUntilMs: leaseMs };
+  }   // end for candidates
+  return null;
 }
 
 /** 续租（返回 false 表示租约已丢，应该中止任务） */
@@ -142,23 +138,38 @@ async function fail(task, err) {
     log.warn(`疑似瞬时错误，按回队处理（不计失败）：${String((err && err.message) || '').slice(0, 120)}`);
   }
 
+  // 状态写回必须是 CAS：只允许「我仍然持有这个租约」时改状态。
+  // 否则会出现灾难性后果：A 的租约过期被判死 → B 认领并跑完写成 done →
+  // A 迟到的 fail() 又把它改回 pending（已完成任务复活），或踩掉 B 的租约导致第三次执行。
+  const leaseWhere = { _id: task._id, status: 'running', leaseToken: task.leaseToken };
+  const applyState = async (data) => {
+    const res = await db.collection(COLLECTIONS.TASKS).where(leaseWhere).update({ data });
+    const updated = Number((res && res.stats && res.stats.updated) || 0);
+    return updated === 1;
+  };
+
+  // 回队次数也要有上限：一个永远超时的任务不能无限低频率重试下去
+  const MAX_RETRY_LATER = 60;
+  const canRetryLater = Number(task.retryCount || 0) < MAX_RETRY_LATER;
+
   // 显存不够 / 依赖暂时不可用 → 回队轮巡，不算失败
-  if (err && err.retryLater) {
+  if (err && err.retryLater && canRetryLater) {
     const delay = Number(err.delayMs || 60000);
-    await db.collection(COLLECTIONS.TASKS)
-      .where({ _id: task._id })
-      .update({
-        data: {
-          status: 'pending',
-          progress: 0,
-          attempts,
-          notBefore: new Date(Date.now() + delay),
-          lastError: message,
-          leaseToken: '',
-          leaseUntil: null,
-          updateTime: now(),
-        },
-      });
+    const ok = await applyState({
+      status: 'pending',
+      progress: 0,
+      attempts,
+      retryCount: Number(task.retryCount || 0) + 1,
+      notBefore: new Date(Date.now() + delay),
+      lastError: message,
+      leaseToken: '',
+      leaseUntil: null,
+      updateTime: now(),
+    });
+    if (!ok) {
+      log.warn(`租约已失效，放弃写回状态（可能有其它 Worker 接手）: ${task.type} ${task._id}`);
+      return 'lease_lost';
+    }
     log.warn(`任务回队等待（${Math.round(delay / 1000)}s 后重试）: ${task.type} ${task._id} — ${message}`);
     return 'retry_later';
   }
@@ -167,20 +178,20 @@ async function fail(task, err) {
   const willRetry = nextAttempts < MAX_ATTEMPTS;
   const backoff = Math.min(30 * 60 * 1000, 60 * 1000 * Math.pow(2, nextAttempts));
 
-  await db.collection(COLLECTIONS.TASKS)
-    .where({ _id: task._id })
-    .update({
-      data: {
-        status: willRetry ? 'pending' : 'failed',
-        progress: willRetry ? 0 : 100,
-        attempts: nextAttempts,
-        error: message,
-        notBefore: willRetry ? new Date(Date.now() + backoff) : null,
-        leaseToken: '',
-        leaseUntil: null,
-        updateTime: now(),
-      },
-    });
+  const ok = await applyState({
+    status: willRetry ? 'pending' : 'failed',
+    progress: willRetry ? 0 : 100,
+    attempts: nextAttempts,
+    error: message,
+    notBefore: willRetry ? new Date(Date.now() + backoff) : null,
+    leaseToken: '',
+    leaseUntil: null,
+    updateTime: now(),
+  });
+  if (!ok) {
+    log.warn(`租约已失效，放弃写回失败状态: ${task.type} ${task._id}`);
+    return 'lease_lost';
+  }
 
   log.error(`任务失败(${nextAttempts}/${MAX_ATTEMPTS})${willRetry ? '，稍后重试' : '，已放弃'}: ${task.type} ${task._id} — ${message}`);
   return willRetry ? 'retry' : 'failed';
