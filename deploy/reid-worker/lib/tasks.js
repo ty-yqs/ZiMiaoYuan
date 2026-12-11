@@ -14,12 +14,15 @@ const log = require('./log')('tasks');
 
 const MAX_ATTEMPTS = 3;
 const DEFAULT_LEASE_MS = {
-  detect_photos: 3 * 60 * 1000,
-  embed_photos: 3 * 60 * 1000,
-  build_index: 5 * 60 * 1000,
+  detect_photos: 90 * 1000,
+  embed_photos: 90 * 1000,
+  build_index: 3 * 60 * 1000,
   train: 60 * 60 * 1000,
-  cleanup: 3 * 60 * 1000,
+  cleanup: 60 * 1000,
 };
+
+/** 租约过期回收上限：超过就判失败，避免坏任务无限循环 */
+const MAX_REAPS = 5;
 
 function now() { return new Date(); }
 
@@ -36,7 +39,15 @@ async function claimNext(workerId) {
   const candidates = res.data || [];
   const t = now();
   const task = candidates.find(x => !x.notBefore || new Date(x.notBefore).getTime() <= t.getTime());
-  if (!task) return null;
+  if (!task) {
+    if (candidates.length) {
+      const next = candidates
+        .map(x => (x.notBefore ? new Date(x.notBefore).getTime() : 0))
+        .sort((a, b) => a - b)[0];
+      log.debug(`有 ${candidates.length} 个 pending，但都在退避中（最早 ${Math.max(0, Math.round((next - t.getTime()) / 1000))}s 后可领）`);
+    }
+    return null;
+  }
 
   const leaseToken = `${workerId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const leaseMs = DEFAULT_LEASE_MS[task.type] || 3 * 60 * 1000;
@@ -157,6 +168,28 @@ async function fail(task, err) {
   return willRetry ? 'retry' : 'failed';
 }
 
+/** 主动放弃当前任务：把租约还回 pending，下次（含其它 Worker）可立即认领 */
+async function abandon(task, reason = 'worker 退出') {
+  try {
+    await tcb.getDB().collection(COLLECTIONS.TASKS)
+      .where({ _id: task._id, status: 'running', leaseToken: task.leaseToken })
+      .update({
+        data: {
+          status: 'pending',
+          progress: 0,
+          notBefore: new Date(Date.now() + 2000),
+          leaseToken: '',
+          leaseUntil: null,
+          lastError: reason,
+          updateTime: now(),
+        },
+      });
+    log.warn(`已放弃任务并归还租约: ${task.type} ${task._id}`);
+  } catch (e) {
+    log.warn(`归还租约失败: ${e.message}`);
+  }
+}
+
 /** 回收租约过期的任务（Worker 崩溃/被杀） */
 async function reapExpired(workerId) {
   const db = tcb.getDB();
@@ -168,20 +201,21 @@ async function reapExpired(workerId) {
   const rows = res.data || [];
   let reaped = 0;
   for (const t of rows) {
-    const attempts = Number(t.attempts || 0);
-    const nextAttempts = attempts + 1;
-    const willRetry = nextAttempts < MAX_ATTEMPTS;
+    const reapCount = Number(t.reapCount || 0) + 1;
+    const willRetry = reapCount < MAX_REAPS;
     const upd = await db.collection(COLLECTIONS.TASKS)
       .where({ _id: t._id, status: 'running' })
       .update({
         data: {
           status: willRetry ? 'pending' : 'failed',
           progress: willRetry ? 0 : 100,
-          attempts: nextAttempts,
-          error: `租约过期回收（${t.workerId || '未知 worker'}）`,
+          // 注意：租约过期不增加 attempts——它通常是「Worker 被重启/被杀」，
+          // 不是任务本身有问题。用 reapCount 单独计数并设上限。
+          reapCount,
+          error: willRetry ? `租约过期回收（${t.workerId || '未知 worker'}）` : '回收次数过多，判定失败',
           leaseToken: '',
           leaseUntil: null,
-          notBefore: willRetry ? new Date(Date.now() + 30000) : null,
+          notBefore: willRetry ? new Date(Date.now() + 5000) : null,
           updateTime: now(),
         },
       });
@@ -229,6 +263,8 @@ async function queueDepth() {
 
 module.exports = {
   MAX_ATTEMPTS,
+  MAX_REAPS,
+  abandon,
   claimNext,
   heartbeat,
   reportProgress,

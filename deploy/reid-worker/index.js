@@ -224,9 +224,9 @@ async function tick() {
     return false;
   }
 
-  currentTask = task;
   mainLog.info(`认领任务 ${task.type} ${task._id} (attempts=${task.attempts || 0})`);
 
+  currentTask = task;
   const hbTimer = setInterval(() => {
     tasks.heartbeat(task).then(ok => {
       if (!ok) mainLog.warn(`租约已失效: ${task._id}`);
@@ -238,11 +238,8 @@ async function tick() {
     await tasks.complete(task, result);
     mainLog.info(`任务完成 ${task.type} ${task._id}: ${JSON.stringify(result).slice(0, 300)}`);
   } catch (err) {
-    if (err instanceof RetryLater || err.retryLater) {
-      await tasks.fail(task, err);
-    } else {
-      await tasks.fail(task, err);
-    }
+    // RetryLater（显存不够/依赖暂不可用）与真实失败都走 fail()，由它决定回队还是判失败
+    await tasks.fail(task, err);
   } finally {
     clearInterval(hbTimer);
     currentTask = null;
@@ -294,6 +291,12 @@ async function main() {
       // 空闲时 30s ± 5s 抖动，避免多实例同频
       await sleep(cfg.pollMs + Math.floor(Math.random() * 5000));
     }
+  }
+
+  // 退出前把还没跑完的任务租约还回去，别让下次启动白等一个租约周期
+  if (currentTask) {
+    await tasks.abandon(currentTask, 'worker 退出');
+    currentTask = null;
   }
 
   const queue = await tasks.queueDepth().catch(() => ({ pending: 0, running: 0 }));
