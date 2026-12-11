@@ -40,10 +40,10 @@ deploy/reid-worker/lib/reid/
 # 评估/训练用的本地数据快照（含真实档案与图片，不进仓库）
 .cache/
 
-# docs/ 与 scripts/ 不进仓库（含真实数据导出与本地评估产物）。
-# Re-ID 的工具脚本请放 deploy/reid/，那里会被正常跟踪。
-docs/
-scripts/
+# 仓库根目录的 docs/ 与 scripts/ 不进仓库（含真实数据导出与本地评估产物）。
+# 注意用 / 锚定根目录：否则会误伤 deploy/reid/scripts/ 这类嵌套目录。
+/docs/
+/scripts/
 
 deploy/reid-worker/data/
 reid-data/
