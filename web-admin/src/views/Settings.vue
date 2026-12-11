@@ -55,6 +55,31 @@
           </span>
         </el-form-item>
 
+        <el-divider content-position="left">拍照识猫</el-divider>
+        <el-form-item label="开放拍照识猫">
+          <el-switch v-model="form.reidOpen" :disabled="loading" />
+          <span class="hint">
+            关闭后小程序首页的「拍照识猫」入口隐藏，云函数也会拒绝调用。
+            <b>与上面的「猫探长 AI」互不影响</b>：识猫跑在云函数 CPU 上、边际成本≈0，
+            关掉付费 AI 不会连带关掉识猫。
+          </span>
+          <span class="hint" :style="{ marginTop: '4px' }">
+            当前索引状态：
+            <el-tag v-if="reidReady" type="success" size="small">已就绪</el-tag>
+            <el-tag v-else type="warning" size="small">未就绪（校内 Worker 还没建好索引）</el-tag>
+            <span v-if="reidMeta" style="margin-left: 8px">
+              {{ reidMeta.modelVersion }} · {{ reidMeta.catCount }} 只猫 / {{ reidMeta.photoCount }} 张图
+            </span>
+          </span>
+        </el-form-item>
+        <el-form-item label="暂停识猫 Worker">
+          <el-switch v-model="form.reidWorkerPaused" :disabled="loading" />
+          <span class="hint">
+            暂停校内 Worker 的图片检测 / 提特征 / 训练（默认关闭 = 正常运行）。
+            暂停后线上识别仍可用，只是新猫和新照片不会进索引。
+          </span>
+        </el-form-item>
+
         <el-divider content-position="left">发布入口</el-divider>
         <el-form-item label="显示发现猫咪入口">
           <el-switch v-model="form.uploadOpen" :disabled="loading" />
@@ -87,7 +112,29 @@ const form = reactive({
   ratingPublicOpen: true,
   uploadOpen: true,
   aiOpen: true,
+  reidOpen: false,
+  reidWorkerPaused: false,
 });
+
+// 识猫索引就绪度（来自 getSettings 派生值，不落库）
+const reidReady = ref(false);
+const reidMeta = ref<{ modelVersion: string; catCount: number; photoCount: number } | null>(null);
+
+/** 识猫就绪度：reidIdentify 的 status 会返回 ready 与当前模型/索引规模 */
+async function loadReidReady() {
+  try {
+    const res = await callFunction<any>('reidIdentify', { action: 'status' });
+    const d = (res && res.data) || {};
+    reidReady.value = d.ready === true;
+    reidMeta.value = d.ready
+      ? { modelVersion: d.modelVersion || '', catCount: Number(d.catCount || 0), photoCount: Number(d.photoCount || 0) }
+      : null;
+  } catch (e) {
+    // 只用于展示，失败不影响开关本身
+    reidReady.value = false;
+    reidMeta.value = null;
+  }
+}
 
 async function load() {
   loading.value = true;
@@ -102,6 +149,8 @@ async function load() {
       ratingPublicOpen: boolean;
       uploadOpen: boolean;
       aiOpen: boolean;
+      reidOpen: boolean;
+      reidWorkerPaused: boolean;
     }>('manageSettings', { action: 'get' });
     if (res.code === 0 && res.data) {
       form.feedOpen = res.data.feedOpen !== false;
@@ -113,6 +162,9 @@ async function load() {
       form.ratingPublicOpen = res.data.ratingPublicOpen !== false;
       form.uploadOpen = res.data.uploadOpen !== false;
       form.aiOpen = res.data.aiOpen !== false;
+      form.reidOpen = res.data.reidOpen === true;
+      form.reidWorkerPaused = res.data.reidWorkerPaused === true;
+      await loadReidReady();
     } else {
       ElMessage.error(res.message || '加载失败');
     }
@@ -138,6 +190,8 @@ async function onSave() {
       ratingPublicOpen: form.ratingPublicOpen,
       uploadOpen: form.uploadOpen,
       aiOpen: form.aiOpen,
+      reidOpen: form.reidOpen,
+      reidWorkerPaused: form.reidWorkerPaused,
     });
     if (res.code === 0) {
       ElMessage.success(res.message || '设置已保存');
