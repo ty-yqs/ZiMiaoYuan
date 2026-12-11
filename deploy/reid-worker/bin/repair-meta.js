@@ -21,7 +21,7 @@ const path = require('path');
 const { loadConfig } = require('../lib/env');
 const tcb = require('../lib/tcb');
 const engineMod = require('../lib/engine');
-const onnx = require('../lib/onnx');
+const onnx = require('../lib/reid/onnx');
 const imageProc = require('../lib/reid/image');
 const { COLLECTIONS, META_ID } = require('../lib/reid/config');
 
