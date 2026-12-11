@@ -178,7 +178,7 @@
                 <template #default="{ row }">{{ fmtMetric(row.metrics?.rank1) }}</template>
               </el-table-column>
               <el-table-column label="Rank-3" width="90">
-                <template #default="{ row }">{{ fmtMetric(row.metrics?.rank3 ?? row.metrics?.rank5) }}</template>
+                <template #default="{ row }">{{ fmtMetric(row.metrics?.rank3) }}</template>
               </el-table-column>
               <el-table-column label="mAP" width="90">
                 <template #default="{ row }">{{ fmtMetric(row.metrics?.mAP) }}</template>
@@ -419,9 +419,8 @@ interface ReidStatusData {
 
 interface ReidModelMetrics {
   rank1?: number;
+  /** 改口径前训练的老版本没有该字段，后台显示 "-" */
   rank3?: number;
-  /** 兼容改口径前训练出来的老版本（当时只存 rank5） */
-  rank5?: number;
   mAP?: number;
   [key: string]: any;
 }
