@@ -24,12 +24,22 @@ function sha1(s) {
 }
 
 /**
- * 从 fileId 里取时间戳（fileId 形式：.../cats/photos/1786372452921_xxx.jpg）
- * 取不到就当 0，保证排序稳定。
+ * 从 fileId 里取时间戳（fileId 形式：cloud://env.桶-1464135428/cats/photos/1786372452921_xxx.jpg）
+ *
+ * 必须在**文件名**里找，不能在整串里找：fileId 里带着腾讯云的桶后缀
+ * `-1464135428`（10 位数字），直接全文正则会先匹配到它，导致所有文件拿到同一个
+ * "时间戳"，排序退化（实测踩到，看起来「有排序」，其实是靠数组逆序偶然生效）。
+ *
+ * 规则：取最后一个 / 之后的部分，优先 13 位毫秒时间戳，其次 10 位秒级（×1000）。
+ * 都取不到就当 0，保证排序稳定。
  */
 function fileTs(fileId) {
-  const m = String(fileId || '').match(/(\d{10,13})/);
-  return m ? Number(m[1]) : 0;
+  const name = String(fileId || '').split('/').pop() || '';
+  const ms = name.match(/(\d{13})/);
+  if (ms) return Number(ms[1]);
+  const sec = name.match(/(\d{10})/);
+  if (sec) return Number(sec[1]) * 1000;
+  return 0;
 }
 
 /**
