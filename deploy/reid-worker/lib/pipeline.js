@@ -171,7 +171,7 @@ async function detectPhotos(cfg, meta, items, engine, onProgress, opts = {}) {
  * 提特征一批照片（用 reid_photos 里已确认的 box），写 reid_embeddings
  */
 async function embedPhotos(cfg, meta, items, engine, onProgress) {
-  const out = { processed: 0, skipped: 0, failed: 0, added: 0 };
+  const out = { processed: 0, skipped: 0, failed: 0, added: 0, reactivated: 0 };
   const total = items.length;
   const dim = Number(meta.dim || 512);
 
@@ -179,12 +179,25 @@ async function embedPhotos(cfg, meta, items, engine, onProgress) {
     const item = items[i];
     try {
       const id = embeddingId(meta.modelVersion, meta.detectorVersion, item.catId, item.fileId, item.box);
-      let exists = false;
+      // 已存在同 id 的向量（id 含模型+检测器+文件+框，等价于「同样的输入」）：
+      //   已 active → 跳过（无需重算）
+      //   已 inactive（被后续训练/回滚置灰）→ **重新激活**，绝不能简单跳过。
+      //   之前这里无条件 skip，导致回滚后 active 向量几乎为 0，
+      //   build_index 据此发布了一个只有 6 只猫 / 8 张图的残缺索引，直接把线上打挂。
+      let existing = null;
       try {
         const res = await tcb.coll(COLLECTIONS.EMBEDDINGS).doc(id).get();
-        exists = !!res.data;
+        existing = res.data || null;
       } catch (e) { /* 不存在 */ }
-      if (exists) { out.skipped++; continue; }
+      if (existing) {
+        if (existing.active !== true) {
+          await tcb.coll(COLLECTIONS.EMBEDDINGS).doc(id).update({ active: true, updateTime: new Date() });
+          out.reactivated = (out.reactivated || 0) + 1;
+        } else {
+          out.skipped++;
+        }
+        continue;
+      }
 
       const { image } = await fetchImage(item.fileId);
       const crop = engine.crop(image, item.box);

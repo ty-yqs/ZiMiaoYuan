@@ -56,6 +56,30 @@ async function loadVectors(meta) {
  * @param {object} meta 当前 meta
  * @returns {Promise<object>} 发布结果
  */
+/**
+ * 发布闸：新索引相对「当前线上索引」是否明显残缺
+ * @returns {{ok:boolean, reason?:string, prevCats:number, prevPhotos:number}}
+ */
+async function checkPublishGuard(cfg, meta, cats) {
+  const prevCats = Number(meta.catCount || 0);
+  const prevPhotos = Number(meta.photoCount || 0);
+  const newPhotos = cats.reduce((a, c) => a + c.vecs.length, 0);
+
+  if (String(process.env.REID_INDEX_GUARD || '').toLowerCase() === 'off') {
+    return { ok: true, prevCats, prevPhotos };
+  }
+  // 当前没有已发布索引（首次部署）→ 不做限制
+  if (!meta.packFileId || !prevPhotos) return { ok: true, prevCats, prevPhotos };
+
+  if (cats.length < Math.ceil(prevCats / 2)) {
+    return { ok: false, reason: '猫数不足线上索引的一半', prevCats, prevPhotos };
+  }
+  if (newPhotos < Math.ceil(prevPhotos / 2)) {
+    return { ok: false, reason: '照片数不足线上索引的一半', prevCats, prevPhotos };
+  }
+  return { ok: true, prevCats, prevPhotos };
+}
+
 async function buildAndPublish(cfg, meta) {
   const startedAt = Date.now();
   const rows = await loadVectors(meta);
@@ -91,6 +115,18 @@ async function buildAndPublish(cfg, meta) {
   }
 
   if (!cats.length) throw new Error('索引为空：所有向量都不可用');
+
+  // ===== 发布前安全闸：禁止用「明显残缺」的索引覆盖正在服务的好索引 =====
+  // 实测事故：回滚模型后 active 向量几乎为 0（被后续训练置灰），
+  // build_index 照样发布了一个 6 只猫 / 8 张图的 pack，线上识别直接不可用。
+  // 规则：新索引照片数或猫数不足「当前线上索引」的一半 → 拒绝发布。
+  const guard = await checkPublishGuard(cfg, meta, cats);
+  if (!guard.ok) {
+    log.error(`拒绝发布残缺索引：${guard.reason}（当前线上 ${guard.prevCats} 猫 / ${guard.prevPhotos} 图，`
+      + `新索引 ${cats.length} 猫 / ${cats.reduce((a, c) => a + c.vecs.length, 0)} 图）。`
+      + `确认要强制发布请设 REID_INDEX_GUARD=off`);
+    return { skipped: true, reason: 'incomplete_index', detail: guard.reason, prevCats: guard.prevCats, prevPhotos: guard.prevPhotos };
+  }
 
   const pack = {
     format: 1,
