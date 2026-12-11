@@ -14,8 +14,8 @@ const UNKNOWN_COLOR = '其他';
 const UNKNOWN = 'unknown';
 
 /**
- * @param {object} data aiVision 的返回（含 fields / confidence / reasons / notes / duplicate）
- * @param {object} [current] 当前表单值，用于避免覆盖用户已填内容
+ * @param {object} data aiVision 的返回（含 fields / confidence / reasons / notes）
+ * @param {object} [current] 当前表单值（保留参数以兼容调用方；描述已不再自动填）
  * @returns {object} 可直接交给 setData 的补丁
  */
 function buildPrefillPatch(data, current = {}) {
@@ -55,8 +55,10 @@ function buildPrefillPatch(data, current = {}) {
     patch['health.vaccinated'] = health.vaccinated;
   }
 
-  // 用户没写描述时，用 AI 的观察补一句
-  if (!current.description && d.notes) patch.description = d.notes;
+  // 刻意**不自动填写「猫咪情况描述」**：
+  // 这一栏是用户自己的观察和语气（"它今天主动蹭我了"这种），
+  // 用模型生成的话术去填，会让人以为是自己写过又忘了，也会让描述千篇一律。
+  // 所以 AI 的 notes 一律不落到表单，这一栏永远留空给用户自己写。
 
   // 低置信度字段，提示用户核对
   const lowFields = [];

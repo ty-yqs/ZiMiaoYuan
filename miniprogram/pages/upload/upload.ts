@@ -338,7 +338,7 @@ Page({
 
       // 映射逻辑抽在 utils/aiPrefill.js：可单测，且不会因为页面改动而悄悄变
       const patch = {
-        ...buildPrefillPatch(data, { description: this.data.description }),
+        ...buildPrefillPatch(data),
         aiPrefillFileId: fileId,
         aiPrefillSource: source,
       };
