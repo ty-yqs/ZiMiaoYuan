@@ -301,12 +301,31 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     const epochs = epochsCfg;
     const inputSize = Number(meta.inputSize || 320);
 
+    // 下载「当前正在启用的模型」用于同口径对比（门禁的基准）
+    let baselinePath = '';
+    if (meta.modelFileId) {
+      try {
+        const basePath = path.join(outDir, 'baseline.onnx');
+        if (!fs.existsSync(basePath)) {
+          const buf = await tcb.downloadBuffer(meta.modelFileId);
+          fs.writeFileSync(basePath, buf);
+        }
+        baselinePath = basePath;
+        log.info(`已下载当前线上模型作基准：${meta.modelVersion}（${(fs.statSync(basePath).size / 1048576).toFixed(2)}MB）`);
+      } catch (e) {
+        log.warn(`下载基准模型失败（本次无法与线上版本比较）: ${e.message}`);
+      }
+    }
+
     const splitJson = split ? evalSplit.writeLocal(cfg, split) : '';
     await runPython(
       cfg,
       [
         '--manifest', ds.manifestPath,
         ...(splitJson ? ['--eval-split', splitJson] : []),
+        ...(baselinePath ? ['--baseline-model', baselinePath] : []),
+        // 打分公式里 max_photo 的权重，必须与线上 meta.blendMaxCentroid 一致
+        '--blend', String(Number(meta.blendMaxCentroid ?? 0.8)),
         '--out', outDir,
         '--epochs', String(epochs),
         '--input-size', String(inputSize),
@@ -346,8 +365,8 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     const now = new Date();
 
     // ===== 质量门禁（无人值守训练的安全网）=====
-    // 每天自动训练意味着没人盯着：如果新模型在验证集上明显退步，就不要切到线上，
-    // 留在 candidate 供后台手动晋级/回滚。阈值由 REID_TRAIN_MIN_MAP_DELTA 控制（默认 0.05）。
+    // 每天自动训练意味着没人盯着：新模型必须**在同一批数据上**比当前启用版本更好才切换，
+    // 否则只上传、留在 candidate 供人工晋级。容差由 REID_TRAIN_MIN_MAP_DELTA 控制（默认 0）。
     // 门禁必须「同口径比较」：
     //   metrics.mAP      可能是留一评估（全库互查）写的 0.692
     //   metrics.valMAP   是训练时「val 查 train」的 0.624
@@ -357,35 +376,65 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     const valMRank3 = metrics.rank3 != null ? Number(metrics.rank3) : null;
     const valMAP = metrics.mAP != null ? Number(metrics.mAP) : null;
 
-    const prevMetrics = (meta && meta.metrics) || {};
-    const prevMap = prevMetrics.valMAP != null ? Number(prevMetrics.valMAP) : null;
-    const newMap = valMAP;
+    // ===== 质量门禁：与「当前正在启用的版本」在同一批数据上直接对比 =====
+    //
+    // 以前的判定靠「比较两份历史记录里的 mAP」，但那两份 mAP 来自不同批次的数据切分，
+    // 根本不可比（实测 0.714 vs 0.681 全是噪声），只能用「口径不一致就跳过」糊过去，
+    // 结果等于不做门禁、新模型一律上线。
+    //
+    // 现在改成：本次训练**同时**用当前线上模型的 onnx 在同一批 query / gallery 上打分，
+    // 得到 baseline 指标，再和本次新模型逐项比较。这样无论历史记录怎么写，
+    // 比较永远是同口径的。
+    const baseline = metrics.baseline && !metrics.baseline.error ? metrics.baseline : null;
+    const newMAP = valMAP;
+    const baseMAP = baseline && baseline.mAP != null ? Number(baseline.mAP) : null;
+    // 允许的退步容差：默认 0 → 必须「更好」才启用（用户要求：更好才切，差则仅上传）
+    const gateDelta = Number(cfg.trainGateDelta || 0);
 
-    // 只有「两边都用固定评估集」时指标才可比，门禁才有意义。
-    // 老记录没有 evalMode 字段（随机切分），拿它当基准会误拒——实测出现过。
-    const curEvalMode = metrics.evalMode || 'random';
-    const prevEvalMode = prevMetrics.evalMode || 'random';
-    const gateComparable = curEvalMode === 'fixed' && prevEvalMode === 'fixed';
-    const gateDelta = Number(cfg.trainGateDelta || 0.05);
+    const valCount = Number(metrics.evalCount || metrics.valItems || 0);
+    const MIN_VAL = 10;
+
     let gatePassed = true;
     let gateReason = '';
 
-    // 硬性前置：没有验证集就绝不允许上线。
-    // 实测事故：评估照片没进 manifest → valItems=0、mAP=0，门禁又因「口径不可比」跳过，
-    // 结果一个零验证的模型被自动切到线上。这里把它堵死。
-    const valCount = Number(metrics.evalCount || metrics.valItems || 0);
-    const MIN_VAL = 10;
     if (!valCount || valCount < MIN_VAL) {
+      // 硬性前置：没有验证集绝不允许上线（曾出现 val=0、mAP=0 的模型被自动切上线）
       gatePassed = false;
       gateReason = `验证集样本不足（${valCount} < ${MIN_VAL}），无法评估质量，不切线上`;
       log.error(`质量门禁不通过：${gateReason}`);
-    } else if (!gateComparable) {
-      gateReason = `评估口径不一致（当前 ${curEvalMode} / 上一版 ${prevEvalMode}），跳过门禁比较`;
-      log.info(`质量门禁跳过：${gateReason}`);
-    } else if (prevMap != null && newMap != null && newMap < prevMap - gateDelta) {
+    } else if (baseMAP == null) {
+      // 拿不到当前线上模型的基准指标（首次部署 / 下载失败 / 结构不兼容）
+      // → 宁可保守：只上传不启用，等人看一眼再手动切
       gatePassed = false;
-      gateReason = `固定评估集 mAP 从 ${prevMap.toFixed(3)} 降到 ${newMap.toFixed(3)}，超过允许的 ${gateDelta}`;
+      gateReason = metrics.baseline && metrics.baseline.error
+        ? `无法评估当前线上模型，无法比较：${metrics.baseline.error}`
+        : '没有可比较的线上基准模型（首次训练请用 bootstrap 或手动启用）';
+      log.warn(`质量门禁不通过：${gateReason}`);
+    } else if (newMAP != null && newMAP > baseMAP + gateDelta) {
+      gateReason = `mAP ${baseMAP.toFixed(4)} → ${newMAP.toFixed(4)}（+${(newMAP - baseMAP).toFixed(4)}），优于当前版本`;
+    } else {
+      gatePassed = false;
+      gateReason = `mAP ${baseMAP.toFixed(4)} → ${newMAP == null ? '-' : newMAP.toFixed(4)}`
+        + `${newMAP != null ? `（${(newMAP - baseMAP) >= 0 ? '+' : ''}${(newMAP - baseMAP).toFixed(4)}）` : ''}`
+        + `，未优于当前版本（要求 > ${gateDelta}），仅上传不启用`;
+      log.warn(`质量门禁不通过：${gateReason}`);
     }
+
+    const gateInfo = {
+      passed: gatePassed,
+      reason: gateReason,
+      metric: 'mAP',
+      standard: 'fixed-eval-split + blend(0.8*max+0.2*centroid)',
+      newMAP: newMAP != null ? Number(newMAP.toFixed(6)) : null,
+      baselineMAP: baseMAP != null ? Number(baseMAP.toFixed(6)) : null,
+      delta: newMAP != null && baseMAP != null ? Number((newMAP - baseMAP).toFixed(6)) : null,
+      minDelta: gateDelta,
+      baselineVersion: (meta && meta.modelVersion) || '',
+      evalCount: valCount,
+      evalSplitFingerprint: ds.evalSplitFingerprint || '',
+      baselineRank1: baseline && baseline.rank1 != null ? baseline.rank1 : null,
+      baselineRank3: baseline && baseline.rank3 != null ? baseline.rank3 : null,
+    };
 
     // 记录候选版本（同 version 已存在则更新，绝不允许出现两条同版本记录）
     const existing = await tcb.coll(COLLECTIONS.MODELS)
@@ -404,6 +453,8 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
           valRank1: valMRank1,
           valRank3: valMRank3,
           valMAP,
+          evalMode: 'fixed',
+          gate: gateInfo,
         },
         status: gatePassed ? 'active' : 'candidate',
         trainRunId: `run-${startedAt}`,
@@ -430,7 +481,7 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         modelSha256,
         dim: newDim,
         inputSize,
-        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP, evalMode: curEvalMode, evalSplitFingerprint: ds.evalSplitFingerprint || '' },
+        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP, evalMode: 'fixed', gate: gateInfo, evalSplitFingerprint: ds.evalSplitFingerprint || '' },
         packFileId: '',
         packSha256: '',
         catCount: 0,
@@ -475,7 +526,7 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
           multiCatExcluded: ds.multiCatExcluded,
           config: { epochs, inputSize },
           metrics,
-          gate: { passed: gatePassed, reason: gateReason, delta: gateDelta, prevMap, newMap, metric: 'valMAP', comparable: gateComparable, evalMode: curEvalMode },
+          gate: gateInfo,
           gpu: { index: gpuInfo.index, freeMb: gpuInfo.freeMb, util: gpuInfo.util },
           durationMs: Date.now() - startedAt,
           status: gatePassed ? 'done' : 'gated',

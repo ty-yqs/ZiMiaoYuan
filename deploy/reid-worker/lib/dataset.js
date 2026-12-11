@@ -69,7 +69,7 @@ function localImagePath(cfg, fileId) {
  * @param {Set<string>} [excludeFileIds] 要排除的照片（固定评估集的 query 照片）
  * @returns {{picked: Array, totalRows: number, multiCatExcluded: number, usable: number, evalExcluded: number}}
  */
-function selectRows(rows, cfg, excludeFileIds) {
+function selectRows(rows, cfg, excludeFileIds, desiredSet) {
   const cap = Math.max(1, Number(cfg.maxPhotosPerCat || 20));
   const multiCatExcluded = rows.filter(r => Number(r.catCount || 0) > 1).length;
   const ex = excludeFileIds || new Set();
@@ -79,6 +79,7 @@ function selectRows(rows, cfg, excludeFileIds) {
     if (!r.box) return false;
     if (Number(r.catCount || 0) > 1) return false;                 // ← 多猫图不训练
     if (ex.has(r.fileId)) return false;                            // ← 固定评估集的照片不训练
+    if (desiredSet && !desiredSet.has(`${r.catId}|${r.fileId}`)) return false; // ← 必须在建库清单里
     if (r.reviewStatus === REVIEW.EXCLUDED) return false;
     return r.quality === QUALITY.OK
       || r.reviewStatus === REVIEW.APPROVED
@@ -133,6 +134,15 @@ function computeSignature(picked) {
 
 /**
  * 拉当前可用于训练的数据并计算指纹（不下载图片）
+ *
+ * **唯一选图口径**：训练集 = 建库集(gallery.loadDesiredPhotos) ∩ 检测可用 − 固定评估集。
+ * 这样三件事自动对齐：
+ *   ① 训练用到的照片 = 生产索引里的照片（减去被留出的评估照片）
+ *   ② 评估 gallery = 训练集，评估结果可直接反映线上表现
+ *   ③ 数据指纹只随「真正会影响训练的数据」变化
+ * 早期训练和建库各用一套选图规则（一个按 20 张上限、一个按 12 张上限 + avatar），
+ * 导致「训练看到的图」和「线上检索的图」不是同一批，指标和真实效果对不上。
+ *
  * @param {object} cfg
  * @param {{excludeFileIds?: Set<string>}} [opts] 传固定评估集照片则从训练集剔除
  */
@@ -140,7 +150,18 @@ async function loadTrainingSet(cfg, opts = {}) {
   const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {}, {
     fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, catCount: true, active: true },
   });
-  const sel = selectRows(rows, cfg, opts.excludeFileIds);
+
+  // 建库集（同一份选图逻辑）；lazy require 避免与 gallery 循环依赖
+  let desired = null;
+  try {
+    const gallery = require('./gallery');
+    const des = await gallery.loadDesiredPhotos(cfg, { evalSplit: opts.evalSplit });
+    desired = new Set(des.photos.map(p => `${p.catId}|${p.fileId}`));
+  } catch (e) {
+    log.warn(`读取建库清单失败，回退到按质量筛选: ${e.message}`);
+  }
+
+  const sel = selectRows(rows, cfg, opts.excludeFileIds, desired);
   const signature = computeSignature(sel.picked);
   return {
     signature,
@@ -194,8 +215,8 @@ async function loadTrainingSetWithEvalSplit(cfg) {
   let split = null;
   try { split = await require('./evalSplit').loadSplit(); } catch (e) { split = null; }
   const ex = split ? new Set(split.items.map(i => i.fileId)) : new Set();
-  const set = await loadTrainingSet(cfg, { excludeFileIds: ex });
-  return { ...set, evalSplit: split, evalExcluded: set.evalExcluded };
+  const set = await loadTrainingSet(cfg, { excludeFileIds: ex, evalSplit: split });
+  return { ...set, evalSplit: split };
 }
 
 module.exports = {

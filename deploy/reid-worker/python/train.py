@@ -19,6 +19,7 @@
 """
 
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -175,44 +176,150 @@ def embed_items(model, items, cat2idx, input_size, device, batch_size=16):
     return np.concatenate(feats, axis=0), np.concatenate(labels, axis=0)
 
 
-def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, device):
+def build_gallery(gf, gl, blend=0.8):
+    """把 gallery 向量按 cat 聚合成 {cat: (vecs, centroid)}，与线上 pack 结构一致"""
+    cats = np.unique(gl)
+    gal = {}
+    for c in cats:
+        vecs = gf[gl == c]
+        centroid = vecs.mean(axis=0)
+        nz = np.linalg.norm(centroid)
+        if nz > 0:
+            centroid = centroid / nz
+        gal[int(c)] = (vecs, centroid)
+    return gal
+
+
+def score_matrix(qf, gallery, blend=0.8):
     """
-    query 只和 gallery 比，**同一张图不会出现在两边**，这是唯一有意义的验证口径。
+    与生产完全一致的打分：score = blend × max_photo + (1-blend) × centroid
 
-    早期版本让 val 自己当 gallery，但每只猫只留 1 张验证图时，
-    gallery 里根本没有同类的第二张，Rank-1 恒为 0，指标完全失真。
+    为什么必须一致：早期这里只取 max_photo（纯余弦），而线上是 blend(0.8) + 质心(0.2)。
+    两套公式的 Rank-1 能差 5~8 个百分点，导致「训练时报的指标」和「线上真实表现」对不上，
+    门禁的判断也就失去意义。现在训练、评估、线上三处共用同一公式。
     """
-    if not query_items or not gallery_items:
-        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0}
-    qf, ql = embed_items(model, query_items, cat2idx, input_size, device)
-    gf, gl = embed_items(model, gallery_items, cat2idx, input_size, device)
-    if len(qf) == 0 or len(gf) == 0:
-        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0}
+    cats = sorted(gallery.keys())
+    scores = np.empty((len(qf), len(cats)), dtype=np.float32)
+    for j, c in enumerate(cats):
+        vecs, centroid = gallery[c]
+        maxp = (qf @ vecs.T).max(axis=1)
+        cent = qf @ centroid
+        scores[:, j] = blend * maxp + (1.0 - blend) * cent
+    return scores, cats
 
-    sim = qf @ gf.T
-    order = np.argsort(-sim, axis=1)
 
+def metrics_from_scores(scores, cats, query_cat_ids):
+    """给定打分矩阵算 Rank-1 / Rank-3 / mAP（与 eval-offline 同口径）"""
+    if scores.size == 0:
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0}
+    order = np.argsort(-scores, axis=1)
+    cat_idx = {int(c): i for i, c in enumerate(cats)}
     rank1 = rank3 = 0
     ap_sum = 0.0
-    for i in range(len(ql)):
-        ranked = gl[order[i]]
-        hit = np.where(ranked == ql[i])[0]
+    n = 0
+    for i in range(len(query_cat_ids)):
+        truth = cat_idx.get(int(query_cat_ids[i]))
+        if truth is None:
+            continue
+        n += 1
+        hit = np.where(order[i] == truth)[0]
         if len(hit):
             first = int(hit[0])
             if first < 1:
                 rank1 += 1
-            # UI 只展示 Top-3，统计口径与产品一致
             if first < 3:
                 rank3 += 1
             ap_sum += 1.0 / (first + 1)
-    n = len(ql)
+    if n == 0:
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0}
     return {
         "rank1": round(rank1 / n, 4),
         "rank3": round(rank3 / n, 4),
         "mAP": round(ap_sum / n, 4),
         "count": int(n),
-        "gallery": int(len(gl)),
     }
+
+
+def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, device, blend=0.8):
+    """
+    唯一评价标准（训练 / 评估 / 线上三处共用）：
+
+      · query  = 固定评估集照片（从未参与训练）
+      · gallery= 训练集照片（= 生产索引去掉评估集）
+      · 打分   = blend × max_photo + (1-blend) × centroid（与 pack 检索完全一致）
+      · 指标   = Rank-1（Top-1 命中）/ Rank-3（正确猫进前 3，与 UI 一致）/ mAP
+
+    query 与 gallery 无交集，衡量的是「没见过这张照片时能否认出」。
+    """
+    if not query_items or not gallery_items:
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0, "gallery": 0, "galleryCats": 0}
+    qf, ql = embed_items(model, query_items, cat2idx, input_size, device)
+    gf, gl = embed_items(model, gallery_items, cat2idx, input_size, device)
+    if len(qf) == 0 or len(gf) == 0:
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0, "gallery": 0, "galleryCats": 0}
+    gallery = build_gallery(gf, gl, blend)
+    scores, cats = score_matrix(qf, gallery, blend)
+    m = metrics_from_scores(scores, cats, ql)
+    m["gallery"] = int(len(gl))
+    m["galleryCats"] = int(len(cats))
+    return m
+
+
+class OnnxEmbedder:
+    """
+    用 ONNX 给「当前线上模型」算同一套指标（门禁的比较基准）
+
+    必须用 ONNX 而不是 ckpt：线上跑的就是 onnx，旧版本的 ckpt 也可能已被清理。
+    预处理严格复用 preprocess 的 crop_by_box + ImageNet 归一化，与导出 wrapper 一致。
+    """
+
+    def __init__(self, onnx_path, input_size=320):
+        import onnxruntime as ort
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = 2
+        so.inter_op_num_threads = 1
+        self.sess = ort.InferenceSession(onnx_path, so, providers=["CPUExecutionProvider"])
+        self.input_name = self.sess.get_inputs()[0].name
+        self.input_size = input_size
+
+    def embed_items(self, items, batch=16):
+        from preprocess import crop_by_box, to_nchw
+        feats = []
+        for i in range(0, len(items), batch):
+            chunk = items[i:i + batch]
+            arrs = []
+            for it in chunk:
+                img = Image.open(it["path"]).convert("RGB")
+                img = crop_by_box(img, it["box"], margin=0.10)
+                img = img.resize((self.input_size, self.input_size), Image.BILINEAR)
+                arrs.append(to_nchw(img))
+            x = np.stack(arrs, axis=0).astype(np.float32)
+            y = np.asarray(self.sess.run(None, {self.input_name: x})[0], dtype=np.float32)
+            nz = np.linalg.norm(y, axis=1, keepdims=True)
+            nz[nz == 0] = 1.0
+            feats.append(y / nz)
+        return np.concatenate(feats, axis=0) if feats else np.zeros((0, 1), dtype=np.float32)
+
+
+def compute_metrics_onnx(embedder, query_items, gallery_items, query_cat_ids, gallery_cat_ids, blend=0.8):
+    """用 ONNX 基准模型算同一套指标（与 compute_metrics 完全同口径）"""
+    if not query_items or not gallery_items:
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0, "gallery": 0, "galleryCats": 0}
+
+    def enc(ids):
+        # 用 sha1 编码成整数，避免依赖训练侧的类索引
+        return np.array([int(hashlib.sha1(str(x).encode()).hexdigest()[:8], 16) for x in ids], dtype=np.int64)
+
+    qf = embedder.embed_items(query_items)
+    gf = embedder.embed_items(gallery_items)
+    if len(qf) == 0 or len(gf) == 0:
+        return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0, "gallery": 0, "galleryCats": 0}
+    gallery = build_gallery(gf, enc(gallery_cat_ids), blend)
+    scores, cats = score_matrix(qf, gallery, blend)
+    m = metrics_from_scores(scores, cats, enc(query_cat_ids))
+    m["gallery"] = int(len(gf))
+    m["galleryCats"] = int(len(cats))
+    return m
 
 
 def export_onnx(model, input_size, out_path):
@@ -251,6 +358,9 @@ def main():
     ap.add_argument("--init-model", default="imagenet", choices=["imagenet", "warm"])
     ap.add_argument("--warm-ckpt", default="")
     ap.add_argument("--eval-split", default="", help="固定评估集 json（不传则回退随机切分）")
+    ap.add_argument("--baseline-model", default="",
+                    help="当前线上模型的 onnx；给了就在同一批数据上算基准指标，供门禁比较")
+    ap.add_argument("--blend", type=float, default=0.8, help="打分公式里 max_photo 的权重（与线上 meta.blendMaxCentroid 一致）")
     args = ap.parse_args()
 
     set_seed(args.seed)
@@ -338,7 +448,7 @@ def main():
 
         scheduler.step()
         avg_loss = total_loss / max(1, total_n)
-        metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device)
+        metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device, args.blend)
         print(f"[train] epoch {epoch + 1}/{args.epochs} loss={avg_loss:.4f} rank1={metrics['rank1']} mAP={metrics['mAP']} frozen={frozen}", flush=True)
 
         if metrics["mAP"] >= best_map:
@@ -348,7 +458,7 @@ def main():
     if best_state is not None:
         model.load_state_dict(best_state)
 
-    final_metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device)
+    final_metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device, args.blend)
 
     ckpt_path = os.path.join(args.out, "ckpt.pth")
     torch.save(model.state_dict(), ckpt_path)
@@ -359,6 +469,26 @@ def main():
     import onnx
     onnx.checker.check_model(onnx.load(onnx_path))
     onnx_size = os.path.getsize(onnx_path)
+
+    # ===== 基准指标：当前线上模型在同一批 query / gallery 上的表现 =====
+    baseline_metrics = None
+    if args.baseline_model and os.path.exists(args.baseline_model):
+        try:
+            emb = OnnxEmbedder(args.baseline_model, args.input_size)
+            baseline_metrics = compute_metrics_onnx(
+                emb, val_items, train_items,
+                [it["catId"] for it in val_items],
+                [it["catId"] for it in train_items],
+                args.blend,
+            )
+            print(f"[train] 基准模型(线上)指标: rank1={baseline_metrics['rank1']} "
+                  f"rank3={baseline_metrics['rank3']} mAP={baseline_metrics['mAP']} "
+                  f"n={baseline_metrics['count']}", flush=True)
+        except Exception as e:  # 基准算不出来不能挡住训练，但要明确记录
+            print(f"[train] WARN 基准模型评估失败（本次不做新旧对比）: {e}", flush=True)
+            baseline_metrics = {"error": str(e)[:300]}
+    elif args.baseline_model:
+        print(f"[train] WARN 找不到基准模型文件 {args.baseline_model}，本次不做新旧对比", flush=True)
 
     result = {
         "rank1": final_metrics["rank1"],
@@ -378,6 +508,8 @@ def main():
         "evalMode": eval_meta["mode"],
         "evalSplitFingerprint": eval_meta["fingerprint"],
         "evalSplitMissing": eval_meta["missing"],
+        "blend": args.blend,
+        "baseline": baseline_metrics,
         "durationSec": round(time.time() - t0, 1),
         "device": str(device),
     }
