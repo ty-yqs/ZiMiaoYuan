@@ -224,8 +224,8 @@
       "name": "reidIdentify",
       "runtime": "Nodejs20.19",
       "installDependency": true,
-      "timeout": 15,
-      "memorySize": 512
+      "timeout": 20,
+      "memorySize": 1024
     },
     {
       "name": "reidAdmin",

@@ -2,6 +2,6 @@
   "permissions": {
     "openapi": []
   },
-  "timeout": 15,
-  "memorySize": 512
+  "timeout": 20,
+  "memorySize": 1024
 }
