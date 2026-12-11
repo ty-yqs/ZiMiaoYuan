@@ -180,11 +180,36 @@ exports.main = async (event = {}) => {
         const pageSize = Math.min(50, Number(event.pageSize) || 20);
         const where = {};
         if (event.kind) where.kind = event.kind;
+
+        // 状态以 meta 为**唯一真相**，不信任 models 里存的 status：
+        // 之前 trainer / switch-detector / bootstrap 各写各的 status，
+        // 结果一堆历史模型都写着 active，后台显示「全部使用中」。
+        // 现在：与 meta.modelVersion / detectorVersion 相等的才是「使用中」，
+        // 其余一律「候选」（被迭代掉的），与线上事实永远一致。
+        const meta = await getMeta(db);
+        const activeReid = (meta && meta.modelVersion) || '';
+        const activeDet = (meta && meta.detectorVersion) || '';
+
         const res = await db.collection(COLLECTIONS.MODELS)
           .where(where).orderBy('createTime', 'desc')
           .skip((page - 1) * pageSize).limit(pageSize).get();
         const countRes = await db.collection(COLLECTIONS.MODELS).where(where).count();
-        return success({ list: res.data || [], total: Number(countRes.total || 0), page, pageSize });
+
+        const list = (res.data || []).map((m) => {
+          const inUse = m.kind === 'detector' ? (m.version === activeDet) : (m.version === activeReid);
+          return { ...m, status: inUse ? 'active' : 'candidate' };
+        });
+        // 使用中的排最前面，方便一眼看到
+        list.sort((a, b) => (a.status === 'active' ? -1 : 0) - (b.status === 'active' ? -1 : 0));
+
+        return success({
+          list,
+          total: Number(countRes.total || 0),
+          page,
+          pageSize,
+          activeVersion: activeReid,
+          activeDetectorVersion: activeDet,
+        });
       }
 
       case 'promote':
@@ -198,6 +223,20 @@ exports.main = async (event = {}) => {
         if (!model.metaSnapshot) return fail('该版本缺少可回滚的 meta 快照');
         const snapshot = { ...model.metaSnapshot, _id: META_ID, updatedAt: nowDate(), promotedBy: admin.username || '' };
         await db.collection(COLLECTIONS.META).doc(META_ID).set({ data: snapshot });
+
+        // 同步 status：被切到的那一版 active，其它同类型一律 candidate
+        try {
+          const siblings = await db.collection(COLLECTIONS.MODELS)
+            .where({ kind: model.kind }).limit(100).get();
+          for (const m of siblings.data || []) {
+            const next = m.version === version ? 'active' : 'candidate';
+            if (m.status !== next) {
+              await db.collection(COLLECTIONS.MODELS).doc(m._id).update({ status: next, updateTime: nowDate() });
+            }
+          }
+        } catch (e) {
+          console.warn('[reidAdmin] 同步模型 status 失败（不影响切换）:', e && e.message);
+        }
         dbx.getCloud(); // noop，保持引用
         return success({ version, action }, action === 'rollback' ? '已回滚' : '已切换');
       }

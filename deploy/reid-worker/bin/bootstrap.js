@@ -184,6 +184,16 @@ async function main() {
   };
   await tcb.coll(COLLECTIONS.META).doc(META_ID).set({ data: meta });
 
+  // 首次部署：本次上传的模型/检测器默认启用，其它同类版本降为候选
+  for (const kind of ['reid', 'detector']) {
+    const ver = kind === 'reid' ? modelVersion : detectorVersion;
+    try {
+      await tcb.coll(COLLECTIONS.MODELS)
+        .where({ kind, version: tcb.getDB().command.neq(ver) })
+        .update({ status: 'candidate', updateTime: new Date() });
+    } catch (e) { /* ignore */ }
+  }
+
   // 清理之前版本的 active 标记，避免后台显示混乱
   try {
     await tcb.coll(COLLECTIONS.MODELS)

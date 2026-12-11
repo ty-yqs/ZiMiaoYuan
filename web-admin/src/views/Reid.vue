@@ -143,7 +143,8 @@
         <el-tab-pane label="模型版本" name="models">
           <div v-loading="modelsLoading">
             <div class="desc">
-              训练产出的版本默认是「候选」，索引重建并评估后可在后台切换为「使用中」；切换会同时更新模型、检测器、索引与阈值。
+              新训练/上传的版本**默认启用**（状态「使用中」，线上 30 秒内生效）；被迭代掉的旧版本自动标为「候选」，可随时点「切换为当前」回滚。
+              「使用中」以线上 <code>reid_index_meta</code> 为准，同一类型始终只有一个。
             </div>
 
             <el-table :data="models" stripe>

@@ -328,6 +328,13 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
       };
       await tcb.coll(COLLECTIONS.META).doc('active').set({ data: nextMeta });
 
+      // 新模型默认启用；同类型的旧版本降为 candidate（后台据此显示「候选」）
+      try {
+        await tcb.coll(COLLECTIONS.MODELS)
+          .where({ kind: 'reid', version: tcb.getDB().command.neq(version) })
+          .update({ status: 'candidate', updateTime: now });
+      } catch (e) { log.warn(`同步旧模型 status 失败（不影响切换）: ${e.message}`); }
+
       // 切模型后，旧版本的向量一律下线：
       // 对新 pack 没影响（pack 按 modelVersion 过滤），但会让统计/自检查看到一堆
       // 「active 却维度不对」的历史行，很容易被误判成 bug。

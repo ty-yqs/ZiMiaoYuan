@@ -130,6 +130,13 @@ async function main() {
     updatedAt: now,
   });
 
+  // 新检测器默认启用；旧检测器降为候选（后台显示「候选」而不是「使用中」）
+  try {
+    await db.collection(COLLECTIONS.MODELS)
+      .where({ kind: 'detector', version: db.command.neq(version) })
+      .update({ status: 'candidate', updateTime: now });
+  } catch (e) { log.warn(`同步旧检测器 status 失败: ${e.message}`); }
+
   // 旧检测器的检测记录不强删（留作对账），但先标 inactive 避免被新流程误用
   try {
     const res = await db.collection(COLLECTIONS.PHOTOS)
