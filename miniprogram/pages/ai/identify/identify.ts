@@ -164,6 +164,14 @@ Page({
    * @param {{fileId:string, box?:number[]}} payload
    */
   async callIdentify(payload: { fileId: string; box?: number[] }) {
+    // 兜底：没有 fileId 就别打云函数（否则云函数会返回 BAD_IMAGE，用户只看到「识别失败」）
+    const fileId = payload.fileId || this.data.photoFileId;
+    if (!fileId) {
+      this.setData({ stage: 'idle' });
+      return;
+    }
+    payload = { ...payload, fileId };
+
     this.setData({ stage: payload.box ? 'identifying' : 'detecting', loadText: payload.box ? '正在比对全库…' : '正在找猫…' });
     const res = await aiIdentify(payload);
 
@@ -234,9 +242,13 @@ Page({
    */
   async onPickBox(e: WechatMiniprogram.TouchEvent) {
     const index = Number(e.currentTarget.dataset.index);
-    if (this.data.selectedIndex === index) return;
     const box = this.data.detections[index] && this.data.detections[index].box;
     if (!box) return;
+    if (!this.data.photoFileId) {
+      // 正常情况下这里一定有值（上传成功后才会进入 choose_cat）；没有就退回重新选图
+      this.onReset();
+      return;
+    }
     this.setData({ selectedIndex: index });
     await this.callIdentify({ fileId: this.data.photoFileId, box });
   },
