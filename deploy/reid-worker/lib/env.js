@@ -74,6 +74,13 @@ function loadConfig(extra = {}) {
     embedBatch: num(merged.REID_EMBED_BATCH, 25),
     logLevel: String(merged.REID_LOG_LEVEL || 'info').toLowerCase(),
 
+    // ===== 每日自动训练 =====
+    // 每天在 trainSchedule（服务器本地时间）检查一次「有没有新数据」，有就训练新版本
+    trainAutoEnabled: String(merged.REID_TRAIN_AUTO || 'true').toLowerCase() !== 'false',
+    trainSchedule: String(merged.REID_TRAIN_SCHEDULE || '00:30'),
+    // 新模型允许比上一版低多少 val mAP，超过就不切线上（防止无人值守时越训越差）
+    trainGateDelta: Math.abs(num(merged.REID_TRAIN_MIN_MAP_DELTA, 0.05)),
+
     dataDir,
     imagesDir: path.join(dataDir, 'images'),
     cacheDir: path.join(dataDir, 'cache'),

@@ -19,9 +19,10 @@
     </view>
 
     <view class="tips">
-      <text class="tip">· 图里有两只以上的猫时，会让你点一下要识别的那只</text>
-      <text class="tip">· 认不出时可以直接去建档，照片会自动带上</text>
-      <text class="tip">· 检索的是已建档的 {{knownCats}} 只猫咪，新来的猫会被标成「不认识」</text>
+      <text class="tip">· 有多只猫？我们会让你先选你想认的那一只</text>
+      <text class="tip">· 已认识 {{knownCats}} 只猫咪，新面孔会标记为‘未认识’</text>
+      <text class="tip">· 新面孔可以直接去建档，照片会自动带上</text>
+      <text class="tip">· 每日 0:00 自动使用新增的数据更新识别模型</text>
     </view>
   </block>
 

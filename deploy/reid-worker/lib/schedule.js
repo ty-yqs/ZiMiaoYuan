@@ -1,0 +1,166 @@
+/**
+ * 每日定时训练检查
+ *
+ * 需求：**每天 00:30（服务器本地时间，Asia/Shanghai）准时检查是否有新数据；
+ * 如果有，就训练出一个新的模型版本**。
+ *
+ * 实现要点：
+ * - 不依赖系统 cron：Worker 本身就是常驻进程，把它放在 tick 里判断即可（误差 ≤ 一个轮询周期，约 30s）。
+ *   好处是无需 sudo、无需额外部署，配置跟着 Worker 走。
+ * - **每天只跑一次**：用 reid_sync_state.trainCheckDay 做原子占位，
+ *   即使多个 Worker 实例同时在线、或进程频繁重启，也不会重复触发。
+ * - 「有没有新数据」用**数据指纹**判断（catId + fileId + box 的 sha1），
+ *   指纹和上次成功训练记录一致就跳过，不会白占 GPU。
+ * - 还支持「积压兜底」：如果 00:30 那次因为 GPU 忙被回队，任务本身会继续轮巡，不影响。
+ */
+
+const { COLLECTIONS, SYNC_STATE_ID } = require('./reid/config');
+const tcb = require('./tcb');
+const log = require('./log')('schedule');
+const dataset = require('./dataset');
+
+/** 本地日期串 YYYY-MM-DD（训练计划按服务器本地时区，通常是 Asia/Shanghai） */
+function localDay(at = new Date()) {
+  const y = at.getFullYear();
+  const m = String(at.getMonth() + 1).padStart(2, '0');
+  const d = String(at.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** 解析 "HH:MM"，非法则回退 00:30 */
+function parseSchedule(text) {
+  const m = String(text || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return { hour: 0, minute: 30, text: '00:30' };
+  const hour = Math.min(23, Math.max(0, Number(m[1])));
+  const minute = Math.min(59, Math.max(0, Number(m[2])));
+  return { hour, minute, text: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` };
+}
+
+/** 今天计划的触发时刻 */
+function todayTriggerAt(now, schedule) {
+  const t = new Date(now.getTime());
+  t.setHours(schedule.hour, schedule.minute, 0, 0);
+  return t;
+}
+
+async function readSyncState() {
+  try {
+    const res = await tcb.coll(COLLECTIONS.SYNC_STATE).doc(SYNC_STATE_ID).get();
+    return res.data || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+/**
+ * 原子占位：只有把 trainCheckDay 改成今天的那个调用者才继续
+ * @returns {Promise<boolean>}
+ */
+async function claimToday(day) {
+  const db = tcb.getDB();
+  const _ = db.command;
+  try {
+    // 已有占位（等于今天）就不能再改，所以先读
+    const st = await readSyncState();
+    if (st.trainCheckDay === day) return false;
+    const res = await tcb.coll(COLLECTIONS.SYNC_STATE).doc(SYNC_STATE_ID)
+      .update({ trainCheckDay: day, trainCheckAt: new Date(), updateTime: new Date() });
+    const updated = res && res.stats ? res.stats.updated : 0;
+    if (updated === 1) return true;
+    // 文档不存在时 create（首次运行）
+    await tcb.coll(COLLECTIONS.SYNC_STATE).add({
+      _id: SYNC_STATE_ID, trainCheckDay: day, trainCheckAt: new Date(), updateTime: new Date(),
+    }).catch(() => {});
+    void _;
+    return true;
+  } catch (e) {
+    log.warn(`占位今日训练检查失败: ${e.message}`);
+    return false;
+  }
+}
+
+/** 是否已有排队中/进行中的训练任务 */
+async function hasPendingTrainTask() {
+  const db = tcb.getDB();
+  const _ = db.command;
+  try {
+    const res = await db.collection(COLLECTIONS.TASKS)
+      .where({ type: 'train', status: _.in(['pending', 'running']) }).limit(1).get();
+    return (res.data || []).length > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * 每日检查主入口（在 Worker tick 里调用，幂等）
+ * @param {object} cfg
+ * @param {object} tasks 任务模块（注入以避免循环依赖）
+ * @returns {Promise<object>} 本次检查结果（用于日志/测试）
+ */
+async function maybeRunDailyTrainCheck(cfg, tasks) {
+  if (!cfg.trainAutoEnabled) return { skipped: 'disabled' };
+
+  const now = new Date();
+  const schedule = parseSchedule(cfg.trainSchedule);
+  const triggerAt = todayTriggerAt(now, schedule);
+  if (now.getTime() < triggerAt.getTime()) {
+    return { skipped: 'too_early', schedule: schedule.text };
+  }
+
+  const day = localDay(now);
+  const claimed = await claimToday(day);
+  if (!claimed) return { skipped: 'already_checked_today', day, schedule: schedule.text };
+
+  // ===== 今天第一次检查 =====
+  try {
+    const set = await dataset.loadTrainingSet(cfg);
+    const last = await dataset.lastTrainedSignature();
+
+    const result = {
+      day,
+      schedule: schedule.text,
+      items: set.items,
+      cats: set.cats,
+      multiCatExcluded: set.multiCatExcluded,
+      signature: set.signature.slice(0, 12),
+      lastSignature: last ? String(last.signature).slice(0, 12) : '',
+      lastVersion: last ? last.version : '',
+    };
+
+    if (set.items === 0 || set.cats < 2) {
+      log.warn(`每日训练检查：可用数据不足（${set.items} 张 / ${set.cats} 只猫），跳过`);
+      return { ...result, action: 'skip_no_data' };
+    }
+
+    if (last && last.signature === set.signature) {
+      log.info(`每日训练检查：数据无变化（指纹 ${result.signature}），不训练`);
+      return { ...result, action: 'skip_unchanged' };
+    }
+
+    if (await hasPendingTrainTask()) {
+      log.info('每日训练检查：已有训练任务在排队/执行，本次不重复入队');
+      return { ...result, action: 'skip_task_exists' };
+    }
+
+    const enq = await tasks.enqueue({
+      type: 'train',
+      payload: { by: 'daily-00:30', dataSignature: set.signature, auto: true },
+    });
+    log.info(`每日训练检查：发现新数据（${last ? `${result.lastSignature} → ${result.signature}` : '首次训练'}），已入队 train ${enq.taskId}`);
+    return { ...result, action: 'enqueued', taskId: enq.taskId };
+  } catch (err) {
+    log.error(`每日训练检查失败: ${err && err.message}`);
+    return { skipped: 'error', error: String(err && err.message) };
+  }
+}
+
+module.exports = {
+  localDay,
+  parseSchedule,
+  todayTriggerAt,
+  readSyncState,
+  claimToday,
+  hasPendingTrainTask,
+  maybeRunDailyTrainCheck,
+};

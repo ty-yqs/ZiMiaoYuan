@@ -16,6 +16,7 @@ const { spawn } = require('child_process');
 
 const { COLLECTIONS, QUALITY, REVIEW } = require('./reid/config');
 const tcb = require('./tcb');
+const dataset = require('./dataset');
 const log = require('./log')('trainer');
 const gpu = require('./gpu');
 
@@ -50,33 +51,14 @@ function makeVersion(repoRoot) {
  * @returns {Promise<{manifestPath:string, items:number, cats:number, datasetHash:string}>}
  */
 async function prepareDataset(cfg, meta, onProgress) {
-  const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {},
-    { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, active: true, catCount: true } });
-
-  // 训练集硬约束（用户明确要求）：**不使用含多只猫的照片**
-  // 即使管理员复核后把 quality 改成了 ok，只要检测记录里 catCount > 1 也一律排除：
-  // 一张图属于 A 但里面还有 B，整图/裁剪特征都会把 B 的信息带进 A 的类内分布。
-  const multiCatExcluded = rows.filter(r => Number(r.catCount || 0) > 1).length;
-
-  const usable = rows.filter(r => {
-    if (!r.box) return false;
-    if (Number(r.catCount || 0) > 1) return false;      // ← 多猫图不训练
-    if (r.reviewStatus === REVIEW.EXCLUDED) return false;
-    return r.quality === QUALITY.OK || r.reviewStatus === REVIEW.APPROVED || r.reviewStatus === REVIEW.PROVISIONAL;
-  });
-
-  // 按猫封顶：单猫最多 N 张，避免 109 张的那只猫带偏
+  // 选图规则统一在 lib/dataset.js（训练与每日检查共用同一套，避免口径漂移）
+  const set = await dataset.loadTrainingSet(cfg);
+  const picked = set.picked;
+  const multiCatExcluded = set.multiCatExcluded;
   const byCat = new Map();
-  for (const r of usable) {
+  for (const r of picked) {
     if (!byCat.has(r.catId)) byCat.set(r.catId, []);
     byCat.get(r.catId).push(r);
-  }
-  const cap = Math.max(1, Number(cfg.maxPhotosPerCat || 20));
-  const picked = [];
-  for (const [catId, list] of byCat) {
-    // 稳定排序，保证同一份数据每次挑到同一批图（可复现）
-    list.sort((a, b) => String(a.fileId).localeCompare(String(b.fileId)));
-    for (const r of list.slice(0, cap)) picked.push(r);
   }
 
   fs.mkdirSync(cfg.imagesDir, { recursive: true });
@@ -84,7 +66,7 @@ async function prepareDataset(cfg, meta, onProgress) {
   let downloaded = 0;
   for (let i = 0; i < picked.length; i++) {
     const r = picked[i];
-    const local = path.join(cfg.imagesDir, `${sha1(r.fileId)}.jpg`);
+    const local = dataset.localImagePath(cfg, r.fileId);
     if (!fs.existsSync(local)) {
       try {
         const buf = await tcb.downloadBuffer(r.fileId);
@@ -103,6 +85,7 @@ async function prepareDataset(cfg, meta, onProgress) {
   const manifest = {
     version: 1,
     datasetHash,
+    dataSignature: set.signature,
     createdAt: new Date().toISOString(),
     baseModelVersion: meta.modelVersion,
     detectorVersion: meta.detectorVersion,
@@ -113,7 +96,7 @@ async function prepareDataset(cfg, meta, onProgress) {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
 
   log.info(`数据集就绪: ${items.length} 张 / ${byCat.size} 只猫（新下载 ${downloaded}；已排除多猫图 ${multiCatExcluded} 张），hash=${datasetHash.slice(0, 12)}`);
-  return { manifestPath, items: items.length, cats: byCat.size, datasetHash, multiCatExcluded };
+  return { manifestPath, items: items.length, cats: byCat.size, datasetHash, dataSignature: set.signature, multiCatExcluded };
 }
 
 /** 跑 Python 训练子进程（带超时） */
@@ -251,13 +234,32 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
       try { metrics = JSON.parse(fs.readFileSync(metricsPath, 'utf8')); } catch (e) { /* ignore */ }
     }
 
+    // ===== 维度必须用「新模型自己」的输出维度 =====
+    // 零样本 v0 是 backbone 原生维度（576），训练后带投影是 512。
+    // 早期版本写成 `meta.dim || 512`，结果 meta 说 576、模型输出 512，全库提特征全部失败。
+    const newDim = Number(metrics.embedDim || 512);
+
     const cloudPath = `reid/models/${version}/model.onnx`;
     const { fileID } = await tcb.uploadBuffer(cloudPath, modelBuf);
     log.info(`新模型已上传: ${version} ${(modelBuf.length / 1024 / 1024).toFixed(2)}MB sha=${modelSha256.slice(0, 12)}`);
 
     const now = new Date();
 
-    // 记录候选版本（不直接切换；等索引重建 + 评估后由 build_index 写 pack 时激活）
+    // ===== 质量门禁（无人值守训练的安全网）=====
+    // 每天自动训练意味着没人盯着：如果新模型在验证集上明显退步，就不要切到线上，
+    // 留在 candidate 供后台手动晋级/回滚。阈值由 REID_TRAIN_MIN_MAP_DELTA 控制（默认 0.05）。
+    const prevMetrics = (meta && meta.metrics) || {};
+    const prevMap = prevMetrics.mAP != null ? Number(prevMetrics.mAP) : null;
+    const newMap = metrics.mAP != null ? Number(metrics.mAP) : null;
+    const gateDelta = Number(cfg.trainGateDelta || 0.05);
+    let gatePassed = true;
+    let gateReason = '';
+    if (prevMap != null && newMap != null && newMap < prevMap - gateDelta) {
+      gatePassed = false;
+      gateReason = `验证 mAP 从 ${prevMap.toFixed(3)} 降到 ${newMap.toFixed(3)}，超过允许的 ${gateDelta}`;
+    }
+
+    // 记录候选版本
     await tcb.coll(COLLECTIONS.MODELS).add({
       data: {
         kind: 'reid',
@@ -269,47 +271,47 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         mean: meta.mean,
         std: meta.std,
         metrics,
-        status: 'candidate',
-        trainRunId: `run-${Date.now()}`,
+        status: gatePassed ? 'active' : 'candidate',
+        trainRunId: `run-${startedAt}`,
         datasetHash: ds.datasetHash,
+        dataSignature: ds.dataSignature,
         createTime: now,
         updateTime: now,
       },
     });
 
-    // 维度必须用**新模型自己的**输出维度，不能沿用旧 meta.dim：
-    // 零样本 v0 是 backbone 原生维度（如 576），训练后带投影是 512。
-    // 早期版本这里写成 `meta.dim || 512`，导致 meta 说 576、模型输出 512，
-    // 全库提特征全部报「维度不符」。
-    const newDim = Number(metrics.embedDim || 512);
+    if (gatePassed) {
+      // 切 meta 到新模型：pack 先清空，等全库重提特征后由 build_index 发布
+      const nextMeta = {
+        ...meta,
+        _id: 'active',
+        modelVersion: version,
+        modelFileId: fileID,
+        modelSha256,
+        dim: newDim,
+        inputSize,
+        metrics,
+        packFileId: '',
+        packSha256: '',
+        catCount: 0,
+        photoCount: 0,
+        updatedAt: now,
+      };
+      await tcb.coll(COLLECTIONS.META).doc('active').set({ data: nextMeta });
 
-    // 切 meta 到新模型：pack 先清空，等全库重提特征后由 build_index 发布
-    const nextMeta = {
-      ...meta,
-      _id: 'active',
-      modelVersion: version,
-      modelFileId: fileID,
-      modelSha256,
-      dim: newDim,
-      inputSize,
-      metrics,
-      packFileId: '',
-      packSha256: '',
-      catCount: 0,
-      photoCount: 0,
-      updatedAt: now,
-    };
-    await tcb.coll(COLLECTIONS.META).doc('active').set({ data: nextMeta });
-
-    // 切模型后，旧版本的向量一律下线：
-    // 它们对新 pack 没影响（pack 按 modelVersion 过滤），但会让统计/自检查看到一堆
-    // 「active 却维度不对」的历史行，非常容易误判成 bug。
-    try {
-      await tcb.coll(COLLECTIONS.EMBEDDINGS)
-        .where({ active: true, modelVersion: tcb.getDB().command.neq(version) })
-        .update({ active: false, updateTime: new Date() });
-    } catch (e) {
-      log.warn(`下线旧版本向量失败（不影响建索引）: ${e.message}`);
+      // 切模型后，旧版本的向量一律下线：
+      // 对新 pack 没影响（pack 按 modelVersion 过滤），但会让统计/自检查看到一堆
+      // 「active 却维度不对」的历史行，很容易被误判成 bug。
+      try {
+        await tcb.coll(COLLECTIONS.EMBEDDINGS)
+          .where({ active: true, modelVersion: tcb.getDB().command.neq(version) })
+          .update({ active: false, updateTime: new Date() });
+      } catch (e) {
+        log.warn(`下线旧版本向量失败（不影响建索引）: ${e.message}`);
+      }
+      log.info(`质量门禁通过，已切到新模型 ${version}（dim=${newDim}）`);
+    } else {
+      log.warn(`质量门禁未通过，保留旧模型，新版本 ${version} 标记为 candidate：${gateReason}`);
     }
 
     // 记录训练 run
@@ -319,25 +321,38 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
           runId: `run-${startedAt}`,
           version,
           datasetHash: ds.datasetHash,
+          dataSignature: ds.dataSignature,
           configKey,
           items: ds.items,
           cats: ds.cats,
+          multiCatExcluded: ds.multiCatExcluded,
           config: { epochs, inputSize },
           metrics,
+          gate: { passed: gatePassed, reason: gateReason, delta: gateDelta, prevMap, newMap },
           gpu: { index: gpuInfo.index, freeMb: gpuInfo.freeMb, util: gpuInfo.util },
           durationMs: Date.now() - startedAt,
-          status: 'done',
+          status: gatePassed ? 'done' : 'gated',
           createTime: now,
         },
       });
     } catch (e) { log.warn(`写 train_runs 失败: ${e.message}`); }
 
-    await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').set({
-      data: { lastTrainAt: now, lastTrainVersion: version, updateTime: now },
+    await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').update({
+      lastTrainAt: now,
+      lastTrainVersion: version,
+      lastTrainSignature: ds.dataSignature,
+      updateTime: now,
     }).catch(() => {});
 
-    log.info(`训练完成: ${version}，接下来会自动重提全库特征并重建索引`);
-    return { version, modelFileId: fileID, modelSha256, metrics, datasetHash: ds.datasetHash, gpu: gpuInfo.index, durationMs: Date.now() - startedAt };
+    if (gatePassed) {
+      log.info(`训练完成: ${version}，接下来会自动重提全库特征并重建索引`);
+    }
+    return {
+      version, modelFileId: fileID, modelSha256, metrics,
+      datasetHash: ds.datasetHash, dataSignature: ds.dataSignature,
+      gated: !gatePassed, gateReason,
+      gpu: gpuInfo.index, durationMs: Date.now() - startedAt,
+    };
   } finally {
     gpu.releaseLock(cfg.lockFile);
   }

@@ -25,6 +25,7 @@ const gallery = require('./lib/gallery');
 const pipeline = require('./lib/pipeline');
 const indexer = require('./lib/indexer');
 const trainer = require('./lib/trainer');
+const schedule = require('./lib/schedule');
 const engineMod = require('./lib/engine');
 const health = require('./lib/health');
 const { RetryLater } = require('./lib/gpu');
@@ -171,6 +172,10 @@ async function runTask(task) {
 
     case 'train': {
       const res = await trainer.runTraining(cfg, meta, progress, { force: !!(task.payload && task.payload.force) });
+      // 门禁未通过时没有切换模型，重建索引没有意义（还会把旧模型的索引重发一遍）
+      if (res && res.gated) {
+        return res;
+      }
       // 新模型切换后，全库重提特征；下一轮 scan 会自动发现缺失并排队
       await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain' }, dedupe: true });
       return res;
@@ -202,6 +207,18 @@ async function tick() {
   if (await isWorkerPaused()) {
     mainLog.debug('管理员暂停了 Worker（reidWorkerPaused=true）');
     return false;
+  }
+
+  // ===== 每日定时训练检查（默认 00:30）=====
+  // 幂等：每天只做一次（reid_sync_state.trainCheckDay 原子占位）；
+  // 数据指纹没变就跳过，有变化才入队 train。
+  try {
+    const chk = await schedule.maybeRunDailyTrainCheck(cfg, tasks);
+    if (chk && chk.action) {
+      mainLog.info(`每日训练检查: ${chk.action}${chk.taskId ? '(' + chk.taskId + ')' : ''}${chk.signature ? ' sig=' + chk.signature : ''}`);
+    }
+  } catch (e) {
+    mainLog.warn(`每日训练检查异常: ${e && e.message}`);
   }
 
   mainLog.debug('tick: claim');
