@@ -78,7 +78,9 @@ cmd_stop() {
   pid="$(cat "$PID_FILE")"
   echo "停止中 (pid=$pid)…"
   kill -TERM "$pid" 2>/dev/null
-  for _ in $(seq 1 20); do
+  # 给正在跑的任务留时间收尾（build_index 可能 5–10s），
+  # 太短会走 SIGKILL，任务租约要等过期才能被别人接手
+  for _ in $(seq 1 60); do
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.5
   done
