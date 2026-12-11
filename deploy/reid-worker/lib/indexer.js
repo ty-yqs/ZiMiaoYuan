@@ -94,13 +94,22 @@ async function checkPublishGuard(cfg, meta, cats) {
   // （实测事故：6 只猫 / 8 张图）。这里改用期望建库数，与 meta 计数无关。
   let expected = 0;
   try {
-    const gallery = require('./gallery');
-    const evalSplit = require('./evalSplit');
-    const split = await evalSplit.loadSplit();
-    const des = await gallery.loadDesiredPhotos(cfg, { evalSplit: split });
-    expected = des.photos.length;
+    // 分母必须是「**应该有向量**的照片数」：有检测框、单猫、质量通过、未被隔离。
+    // 不能用建库清单总数——里面混着 no_cat / multi_cat / low_quality 的照片，
+    // 它们永远不会有向量，用它们当分母会让正常索引被误判成「残缺」并拒绝发布。
+    const db = tcb.getDB();
+    const _ = db.command;
+    const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {
+      box: _.neq(null),
+      catCount: _.lte(1),
+    }, { fields: { quality: true, reviewStatus: true, embedBlocked: true } });
+    expected = rows.filter(r => {
+      if (!r.quality && !r.reviewStatus) return false;
+      const ok = r.quality === 'ok' || r.reviewStatus === 'approved' || r.reviewStatus === 'provisional';
+      return ok && !r.embedBlocked;
+    }).length;
   } catch (e) {
-    log.warn(`计算期望建库数失败，跳过覆盖面闸: ${e.message}`);
+    log.warn(`计算应有向量数失败，跳过覆盖面闸: ${e.message}`);
   }
   const MIN_COVERAGE = Number(process.env.REID_INDEX_MIN_COVERAGE || 0.9);
   if (expected > 0) {
@@ -218,7 +227,19 @@ async function buildAndPublish(cfg, metaCurrent) {
   // 以前是 `set({...meta})` 整篇覆盖，而 meta 是任务开始时读的快照。
   // 建索引要几十秒，期间若有并发写（另一个 Worker 训练激活、后台校准阈值、switch-detector），
   // 会被这份旧快照整体回滚：已经上线的新模型被静默降级、校准好的阈值丢失。
+  let indexSignature = '';
+  try {
+    const gallery = require('./gallery');
+    const split = await require('./evalSplit').loadSplit();
+    const des = await gallery.loadDesiredPhotos(cfg, { evalSplit: split });
+    const embeddedKeys = new Set(rows.map(r => `${r.catId}|${r.fileId}`));
+    indexSignature = gallery.computeIndexSignature(meta, embeddedKeys, new Map(des.photos.map(p => [`${p.catId}|${p.fileId}`, p])));
+  } catch (e) {
+    log.warn(`计算索引指纹失败（下次扫描会重建一次）: ${e.message}`);
+  }
+
   const packFields = {
+    indexSignature,
     packFileId: fileID,
     packSha256,
     packBytes: gz.length,

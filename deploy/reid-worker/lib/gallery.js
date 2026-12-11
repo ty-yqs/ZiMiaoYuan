@@ -310,6 +310,7 @@ async function nextEmbedBatch(cfg, meta, limit) {
 
 module.exports = {
   syncGallery,
+  computeIndexSignature,
   loadDesiredPhotos,
   nextDetectBatch,
   nextEmbedBatch,
