@@ -70,7 +70,8 @@ async function fetchAllVectors(meta) {
   const pageSize = 100;
   for (let page = 0; page < 500; page++) {
     const res = await tcb.coll(COLLECTIONS.EMBEDDINGS)
-      .where({ modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion, active: true })
+      // 与 indexer 保持一致：按版本过滤，不看 active（见 indexer.loadVectors 注释）
+      .where({ modelVersion: meta.modelVersion, detectorVersion: meta.detectorVersion })
       .field({ catId: true, fileId: true, vec: true, dim: true })
       .skip(page * pageSize).limit(pageSize).get();
     const rows = res.data || [];
