@@ -66,18 +66,40 @@ async function handleFeedback(openid, event) {
 }
 
 exports.main = async (event = {}) => {
-  const openid = dbx.getOpenId();
+  const wxOpenid = dbx.getOpenId();
+
+  // 就绪状态（前端入口/后台自检/CLI 健康检查）：不需要登录
+  if (event.action === 'status' || event.action === 'ping') {
+    const settings = await dbx.readSettings();
+    const ready = await dbx.isReady();
+    let meta = null;
+    try {
+      meta = await require('./lib/engine').readMeta(dbx.getDB());
+    } catch (e) { /* ignore */ }
+    return success({
+      ready,
+      reidOpen: settings.reidOpen,
+      aiOpen: settings.aiOpen,
+      modelVersion: meta ? meta.modelVersion : '',
+      detectorVersion: meta ? meta.detectorVersion : '',
+      catCount: meta ? meta.catCount : 0,
+      photoCount: meta ? meta.photoCount : 0,
+      engine: 'cpu',
+      node: process.version,
+    });
+  }
+
+  // 管理员预览通道：后台/CLI 没有 OPENID，用 adminTokens 里的 token 也能测
+  let admin = null;
+  if (!wxOpenid && event.token) {
+    admin = await dbx.requireAdmin(event);
+    if (!admin) return failWith(ERROR_CODES.FORBIDDEN, '权限不足');
+  }
+  const openid = wxOpenid || (admin ? `admin:${admin.username}` : '');
   if (!openid) return failWith(ERROR_CODES.NO_LOGIN, '请先登录');
 
   // 反馈分支：不校验图片、不加载模型
   if (event.action === 'feedback') return handleFeedback(openid, event);
-
-  // 就绪状态（前端入口用；后台自检也用）
-  if (event.action === 'status' || event.action === 'ping') {
-    const settings = await dbx.readSettings();
-    const ready = await dbx.isReady();
-    return success({ ready, aiOpen: settings.aiOpen, reidOpen: settings.reidOpen, engine: 'cpu' });
-  }
 
   // 开关：识猫只受 reidOpen 控制。
   // 注意不复用 aiOpen：aiOpen 是「付费 AI（对话/生图/视觉）总闸」，
@@ -94,8 +116,8 @@ exports.main = async (event = {}) => {
   let engine = null;
 
   try {
-    // 限流放在重活之前，避免被刷爆
-    await dbx.checkRate(openid, LIMITS.dailyQueries);
+    // 限流放在重活之前，避免被刷爆；管理员预览不占配额
+    if (!admin) await dbx.checkRate(openid, LIMITS.dailyQueries);
 
     engine = await engineLib.getEngine({ db: dbx.getDB(), storage: makeStorage() });
 
