@@ -24,6 +24,10 @@ const evalSplit = require(path.join(__dirname, '../../reid-worker/lib/evalSplit'
 const cfg = loadConfig();
 
 function arg(name, fallback = '') {
+  // 支持两种写法：--name value 和 --name=value
+  // （早期只支持前者，导致 `--mode=loo` 被静默忽略，永远跑 fixed 口径而不自知）
+  const eq = process.argv.find(a => a.startsWith(`--${name}=`));
+  if (eq) return eq.slice(name.length + 3);
   const i = process.argv.indexOf(`--${name}`);
   if (i < 0) return fallback;
   const v = process.argv[i + 1];
