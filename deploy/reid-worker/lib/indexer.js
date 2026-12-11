@@ -29,6 +29,16 @@ function l2normalizeInPlace(arr) {
 }
 
 /** 拉全部 active 向量（分页，带 vec） */
+/**
+ * 取当前版本的向量
+ *
+ * 注意：**不要按 active 过滤**。向量 id = hash(modelVersion, detectorVersion, catId, fileId, box)，
+ * 也就是说「模型版本 + 检测器版本」已经唯一决定了向量的有效性——
+ * 同一 id 的向量就该被用。`active` 只是训练切换时批量打标的辅助字段，
+ * 一旦出现「回滚后 active 没同步」这种状态不一致，按它过滤就会漏掉全部向量。
+ * 实测事故：回滚后 active 只剩 8 条 → 发布了 6 猫/8 图的残缺索引 → 线上识别不可用。
+ * 按版本过滤是「由 id 定义正确性」，天然不会漏。
+ */
 async function loadVectors(meta) {
   const rows = [];
   const pageSize = 100;
@@ -37,7 +47,6 @@ async function loadVectors(meta) {
       .where({
         modelVersion: meta.modelVersion,
         detectorVersion: meta.detectorVersion,
-        active: true,
       })
       .field({ catId: true, fileId: true, vec: true, dim: true })
       .skip(page * pageSize)
