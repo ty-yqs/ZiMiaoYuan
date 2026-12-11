@@ -175,13 +175,13 @@
                 </template>
               </el-table-column>
               <el-table-column label="Rank-1" width="90">
-                <template #default="{ row }">{{ fmtMetric(row.metrics?.rank1) }}</template>
+                <template #default="{ row }">{{ fmtMetric(row.metrics?.evalRank1 ?? row.metrics?.rank1) }}</template>
               </el-table-column>
               <el-table-column label="Rank-3" width="90">
-                <template #default="{ row }">{{ fmtMetric(row.metrics?.rank3) }}</template>
+                <template #default="{ row }">{{ fmtMetric(row.metrics?.evalRank3 ?? row.metrics?.rank3) }}</template>
               </el-table-column>
               <el-table-column label="mAP" width="90">
-                <template #default="{ row }">{{ fmtMetric(row.metrics?.mAP) }}</template>
+                <template #default="{ row }">{{ fmtMetric(row.metrics?.evalMAP ?? row.metrics?.mAP) }}</template>
               </el-table-column>
               <el-table-column label="创建时间" width="170">
                 <template #default="{ row }">{{ formatTime(row.createTime) || '-' }}</template>
@@ -418,10 +418,15 @@ interface ReidStatusData {
 }
 
 interface ReidModelMetrics {
+  /** 留一评估（全库互查），最接近线上表现；后台优先显示它 */
+  evalRank1?: number;
+  evalRank3?: number;
+  evalMAP?: number;
+  /** 训练时 val 查 train 的指标（门禁用 valMAP） */
   rank1?: number;
-  /** 改口径前训练的老版本没有该字段，后台显示 "-" */
   rank3?: number;
   mAP?: number;
+  valMAP?: number;
   [key: string]: any;
 }
 

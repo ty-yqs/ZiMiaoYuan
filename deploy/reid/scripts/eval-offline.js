@@ -156,17 +156,36 @@ async function main() {
   console.log('===============================================================');
 
   if (process.argv.includes('--apply-thresholds')) {
-    await db.collection(COLLECTIONS.META).doc(META_ID).update({
-      tauAbs: suggTauAbs,
-      tauMargin: suggTauMargin,
-      tauHigh: suggTauHigh,
+    const evalFields = {
       evalRank1: Number(rank1.toFixed(4)),
       evalRank3: Number(rank3.toFixed(4)),
       evalMAP: Number(mAP.toFixed(4)),
       evalCount: n,
       evalAt: new Date(),
+    };
+    // meta 上只写 eval*，绝不覆盖 val*（门禁用 valMAP 比较，混用会误拒新模型）
+    await db.collection(COLLECTIONS.META).doc(META_ID).update({
+      tauAbs: suggTauAbs,
+      tauMargin: suggTauMargin,
+      tauHigh: suggTauHigh,
+      ...evalFields,
       updatedAt: new Date(),
     });
+
+    // 同步到当前 active 模型的 metrics，后台「模型版本」表才有值可显示
+    try {
+      const cur = await db.collection(COLLECTIONS.MODELS)
+        .where({ kind: 'reid', version: meta.modelVersion }).limit(1).get();
+      const m = (cur.data || [])[0];
+      if (m) {
+        await db.collection(COLLECTIONS.MODELS).doc(m._id).update({
+          metrics: { ...(m.metrics || {}), ...evalFields },
+          updateTime: new Date(),
+        });
+      }
+    } catch (e) {
+      console.warn('[eval] 同步到模型记录失败（不影响阈值）:', e && e.message);
+    }
     console.log(`已写回 meta：tauAbs=${suggTauAbs} tauMargin=${suggTauMargin} tauHigh=${suggTauHigh}`);
     console.log('（线上 30 秒内生效；Worker 下次 build_index 会用新阈值重写 pack）');
   }

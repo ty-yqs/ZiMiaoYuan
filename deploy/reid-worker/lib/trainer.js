@@ -263,9 +263,18 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     // ===== 质量门禁（无人值守训练的安全网）=====
     // 每天自动训练意味着没人盯着：如果新模型在验证集上明显退步，就不要切到线上，
     // 留在 candidate 供后台手动晋级/回滚。阈值由 REID_TRAIN_MIN_MAP_DELTA 控制（默认 0.05）。
+    // 门禁必须「同口径比较」：
+    //   metrics.mAP      可能是留一评估（全库互查）写的 0.692
+    //   metrics.valMAP   是训练时「val 查 train」的 0.624
+    // 两者差 0.07，混用会让好好的模型被误判成「退化」而拒绝上线（实测踩到）。
+    // 所以训练侧一律记 val*，门禁只认 valMAP；没有 valMAP（老记录）就跳过门禁。
+    const valMRank1 = metrics.rank1 != null ? Number(metrics.rank1) : null;
+    const valMRank3 = metrics.rank3 != null ? Number(metrics.rank3) : null;
+    const valMAP = metrics.mAP != null ? Number(metrics.mAP) : null;
+
     const prevMetrics = (meta && meta.metrics) || {};
-    const prevMap = prevMetrics.mAP != null ? Number(prevMetrics.mAP) : null;
-    const newMap = metrics.mAP != null ? Number(metrics.mAP) : null;
+    const prevMap = prevMetrics.valMAP != null ? Number(prevMetrics.valMAP) : null;
+    const newMap = valMAP;
     const gateDelta = Number(cfg.trainGateDelta || 0.05);
     let gatePassed = true;
     let gateReason = '';
@@ -285,7 +294,12 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         inputSize,
         mean: meta.mean,
         std: meta.std,
-        metrics,
+        metrics: {
+          ...metrics,
+          valRank1: valMRank1,
+          valRank3: valMRank3,
+          valMAP,
+        },
         status: gatePassed ? 'active' : 'candidate',
         trainRunId: `run-${startedAt}`,
         datasetHash: ds.datasetHash,
@@ -305,7 +319,7 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         modelSha256,
         dim: newDim,
         inputSize,
-        metrics,
+        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP },
         packFileId: '',
         packSha256: '',
         catCount: 0,
@@ -343,7 +357,7 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
           multiCatExcluded: ds.multiCatExcluded,
           config: { epochs, inputSize },
           metrics,
-          gate: { passed: gatePassed, reason: gateReason, delta: gateDelta, prevMap, newMap },
+          gate: { passed: gatePassed, reason: gateReason, delta: gateDelta, prevMap, newMap, metric: 'valMAP' },
           gpu: { index: gpuInfo.index, freeMb: gpuInfo.freeMb, util: gpuInfo.util },
           durationMs: Date.now() - startedAt,
           status: gatePassed ? 'done' : 'gated',
