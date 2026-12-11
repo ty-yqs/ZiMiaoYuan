@@ -301,6 +301,17 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     };
     await tcb.coll(COLLECTIONS.META).doc('active').set({ data: nextMeta });
 
+    // 切模型后，旧版本的向量一律下线：
+    // 它们对新 pack 没影响（pack 按 modelVersion 过滤），但会让统计/自检查看到一堆
+    // 「active 却维度不对」的历史行，非常容易误判成 bug。
+    try {
+      await tcb.coll(COLLECTIONS.EMBEDDINGS)
+        .where({ active: true, modelVersion: tcb.getDB().command.neq(version) })
+        .update({ active: false, updateTime: new Date() });
+    } catch (e) {
+      log.warn(`下线旧版本向量失败（不影响建索引）: ${e.message}`);
+    }
+
     // 记录训练 run
     try {
       await tcb.coll(COLLECTIONS.TRAIN_RUNS).add({
