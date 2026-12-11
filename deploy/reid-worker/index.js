@@ -84,14 +84,24 @@ async function doScan(meta) {
   try {
     const stats = await gallery.syncGallery(cfg, meta, { full: false });
     lastScanAt = Date.now();
-    await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').set({
-      data: {
-        lastScanAt: new Date(lastScanAt),
-        photoCount: stats.desiredPhotos,
-        catCount: stats.cats,
-        updateTime: new Date(),
-      },
-    }).catch(() => {});
+    // 注意：这里必须用 update 而不是 set。
+    // 同一个 state 文档里还有 lastTrainAt / lastTrainVersion / trainCheckDay，
+    // 一旦用整文档 set，这些字段会被冲掉（曾导致「上次训练」永远显示为空）。
+    const patch = {
+      lastScanAt: new Date(lastScanAt),
+      photoCount: stats.desiredPhotos,
+      catCount: stats.cats,
+      updateTime: new Date(),
+    };
+    try {
+      const upd = await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').update(patch);
+      if (!(upd && upd.stats && upd.stats.updated)) {
+        await tcb.coll(COLLECTIONS.SYNC_STATE).add({ _id: 'state', ...patch });
+      }
+    } catch (e) {
+      // 文档不存在时 add
+      try { await tcb.coll(COLLECTIONS.SYNC_STATE).add({ _id: 'state', ...patch }); } catch (e2) { /* ignore */ }
+    }
     return stats;
   } catch (err) {
     mainLog.error(`图库同步失败: ${err.message}`);

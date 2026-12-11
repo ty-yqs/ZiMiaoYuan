@@ -11,7 +11,7 @@
     <view class="hero">
       <view class="hero-icon">🐾</view>
       <text class="hero-title">拍一张，认出它是谁</text>
-      <text class="hero-sub">把猫放在画面中央，光线充足，尽量拍正脸或半身</text>
+      <text class="hero-sub">把猫放在画面中央，光线充足，尽量拍全身正脸照</text>
     </view>
 
     <view class="actions">
