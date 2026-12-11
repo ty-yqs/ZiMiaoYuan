@@ -131,6 +131,17 @@ async function fail(task, err) {
   const message = String((err && err.message) || err || '未知错误').slice(0, 300);
   const attempts = Number(task.attempts || 0);
 
+  // 瞬时云凭证/网络错误：不消耗尝试次数，回队重试。
+  // 实测遇到过 INVALID_CREDENTIALS 一闪而过（同一进程随后读库上传都正常），
+  // 如果按失败处理会白白烧掉 attempts，把任务判死。
+  const transient = /INVALID_CREDENTIALS|Credentials are invalid|getaddrinfo|ETIMEDOUT|ECONNRESET|socket hang up/i
+    .test(String((err && err.message) || ''));
+  if (transient && !(err && err.retryLater)) {
+    err.retryLater = true;
+    err.delayMs = 30000;
+    log.warn(`疑似瞬时错误，按回队处理（不计失败）：${String((err && err.message) || '').slice(0, 120)}`);
+  }
+
   // 显存不够 / 依赖暂时不可用 → 回队轮巡，不算失败
   if (err && err.retryLater) {
     const delay = Number(err.delayMs || 60000);

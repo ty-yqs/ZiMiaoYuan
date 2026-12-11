@@ -74,6 +74,8 @@ function workerRunning() {
  * 排空指定类型的任务
  * @returns {Promise<{processed:number, rounds:number}>}
  */
+const failures = [];   // 全程收集失败，最后决定退出码
+
 async function drain(types, label) {
   let processed = 0;
   let rounds = 0;
@@ -102,11 +104,13 @@ async function drain(types, label) {
       const res = await runner(task);
       await tasks.complete(task, res);
       processed++;
+      void 0;
       const brief = JSON.stringify(res).slice(0, 160);
       mainLog.info(`[${label}] ${task.type} 完成 (${processed}) ${brief}`);
     } catch (err) {
-      await tasks.fail(task, err);
-      mainLog.warn(`[${label}] ${task.type} 失败：${err && err.message}`);
+      const outcome = await tasks.fail(task, err);
+      failures.push({ type: task.type, message: String((err && err.message) || '').slice(0, 160), outcome });
+      mainLog.warn(`[${label}] ${task.type} 失败(${outcome})：${err && err.message}`);
     }
   }
   return { processed, rounds };
@@ -212,7 +216,14 @@ async function main() {
     console.log(`数据量      : reid_photos ${photos.total} 条 / 向量 ${activeEmb.total} 条 active（历史累计 ${embeddings.total} 条）`);
     if (evalOut) console.log(`评估        : ${evalOut}`);
     console.log('线上生效    : 云函数按 sha 加载，meta 更新后约 30 秒内生效；无需重新部署云函数');
+    if (failures.length) {
+      console.log(`失败任务    : ${failures.length} 个（已回队或判死，详见上方 WARN）`);
+      for (const f of failures.slice(0, 5)) console.log(`  - ${f.type} [${f.outcome}] ${f.message}`);
+    }
     console.log('======================================');
+    if (failures.length && finalMeta && !finalMeta.packFileId) {
+      console.log('⚠ 注意：索引未发布（packFileId 为空），此刻线上识猫不可用，请重跑本命令补齐。');
+    }
   } finally {
     if (needRestart) {
       mainLog.info('重新拉起常驻 Worker…');
@@ -220,7 +231,7 @@ async function main() {
     }
   }
 
-  process.exit(0);
+  process.exit(failures.length ? 2 : 0);
 }
 
 main().catch((err) => {

@@ -95,7 +95,29 @@ async function pickGpu(minFreeMb, prefer = 'auto') {
   return candidates[0];
 }
 
-/** 独占锁（跨进程）：O_EXCL 建文件；超过 staleMs 视为陈旧锁可强掳 */
+/**
+ * 独占锁（跨进程）：O_EXCL 建文件
+ *
+ * 陈旧判定有两级：
+ *   1. **持有者进程已死** → 立即接管（这是关键：进程被 kill -9 时 finally 不会跑，
+ *      锁会一直留着；原来只靠「文件超过 50 分钟」判断，会导致后面最多 50 分钟内
+ *      所有训练都被拒「另一个训练任务正占用 GPU 锁」——实测踩到，白丢一次训练）。
+ *   2. 进程还活着但超过 staleMs → 认为卡死，也接管。
+ */
+function lockHolderAlive(lockFile) {
+  try {
+    const raw = fs.readFileSync(lockFile, 'utf8');
+    const info = JSON.parse(raw);
+    if (!info || !info.pid) return null;           // 老格式，交给超时判断
+    process.kill(info.pid, 0);                      // 不发信号，只探测
+    return info;
+  } catch (e) {
+    if (e && e.code === 'ESRCH') return false;      // 进程不存在
+    if (e && e.code === 'EPERM') return true;       // 存在但无权限 → 视为活着
+    return null;
+  }
+}
+
 async function acquireLock(lockFile, staleMs = 30 * 60 * 1000) {
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
   try {
@@ -105,15 +127,21 @@ async function acquireLock(lockFile, staleMs = 30 * 60 * 1000) {
     return true;
   } catch (err) {
     if (err.code !== 'EEXIST') throw err;
+
+    const holder = lockHolderAlive(lockFile);
+    if (holder === false) {
+      log.warn('GPU 锁的持有进程已不存在（多半是被 kill -9），直接接管');
+      try { fs.unlinkSync(lockFile); } catch (e) { /* 已被别人删 */ }
+      return acquireLock(lockFile, staleMs);
+    }
     try {
       const st = fs.statSync(lockFile);
       if (Date.now() - st.mtimeMs > staleMs) {
-        log.warn(`发现陈旧 GPU 锁（${Math.round((Date.now() - st.mtimeMs) / 1000)}s），强制接管`);
+        log.warn(`GPU 锁超过 ${Math.round(staleMs / 60000)} 分钟未释放，强制接管`);
         fs.unlinkSync(lockFile);
         return acquireLock(lockFile, staleMs);
       }
     } catch (e) {
-      // 锁文件刚好被释放
       return acquireLock(lockFile, staleMs);
     }
     return false;
