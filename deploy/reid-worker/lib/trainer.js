@@ -38,12 +38,35 @@ function shortGitSha(repoRoot) {
   return 'nogit';
 }
 
-/** 版本号 v<YYYYMMDD>-<gitsha> */
-function makeVersion(repoRoot) {
-  const d = new Date();
-  const cn = new Date(d.getTime() + 8 * 3600 * 1000);
+/**
+ * 本地运行目录名（与最终版本号分开）
+ *
+ * 为什么分开：最终版本号要带**模型内容哈希**，而哈希只有训练导出之后才知道；
+ * 运行目录必须在训练开始前就定下来。所以目录用「时刻」，版本号后补。
+ */
+function makeRunId(repoRoot) {
+  const cn = new Date(Date.now() + 8 * 3600 * 1000);
   const stamp = `${cn.getUTCFullYear()}${String(cn.getUTCMonth() + 1).padStart(2, '0')}${String(cn.getUTCDate()).padStart(2, '0')}`;
-  return `v${stamp}-${shortGitSha(repoRoot)}`;
+  const hms = `${String(cn.getUTCHours()).padStart(2, '0')}${String(cn.getUTCMinutes()).padStart(2, '0')}${String(cn.getUTCSeconds()).padStart(2, '0')}`;
+  return `${stamp}-${hms}-${shortGitSha(repoRoot)}`;
+}
+
+/**
+ * 版本号：v<YYYYMMDD>-<gitsha7>-<HHMMSS>-<onnx内容哈希8>
+ *
+ * 早期只有 `v<日期>-<gitsha7>`，**同一天、仓库又没有新提交时，两次强制重训会得到
+ * 完全相同的版本号**，后果很严重：
+ *   - 云存储 `reid/models/<version>/model.onnx` 被覆盖 → 旧模型权重丢失，无法回滚
+ *   - `reid_models` 出现两条同 version 文档 → 后台「切换为当前」取到哪条不确定
+ *   - meta 里的 modelVersion 无法区分两个模型 → 回滚可能回错
+ * 加入时刻（区分并发/同日多次）+ 内容哈希（内容相同则天然幂等），彻底杜绝重叠。
+ */
+function makeVersion(repoRoot, modelSha256, at = new Date()) {
+  const cn = new Date(at.getTime() + 8 * 3600 * 1000);
+  const stamp = `${cn.getUTCFullYear()}${String(cn.getUTCMonth() + 1).padStart(2, '0')}${String(cn.getUTCDate()).padStart(2, '0')}`;
+  const hms = `${String(cn.getUTCHours()).padStart(2, '0')}${String(cn.getUTCMinutes()).padStart(2, '0')}${String(cn.getUTCSeconds()).padStart(2, '0')}`;
+  const contentHash = String(modelSha256 || '').slice(0, 8) || 'nohash';
+  return `v${stamp}-${shortGitSha(repoRoot)}-${hms}-${contentHash}`;
 }
 
 /**
@@ -213,8 +236,8 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
       }
     }
 
-    const version = makeVersion(cfg.repoRoot);
-    const outDir = path.join(cfg.dataDir, 'artifacts', version);
+    const runId = makeRunId(cfg.repoRoot);
+    const outDir = path.join(cfg.dataDir, 'artifacts', runId);
     fs.mkdirSync(outDir, { recursive: true });
 
     const epochs = epochsCfg;
@@ -254,6 +277,8 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     // 早期版本写成 `meta.dim || 512`，结果 meta 说 576、模型输出 512，全库提特征全部失败。
     const newDim = Number(metrics.embedDim || 512);
 
+    // 导出完成才能算最终版本号（含内容哈希），避免同日多次重训撞号
+    const version = makeVersion(cfg.repoRoot, modelSha256);
     const cloudPath = `reid/models/${version}/model.onnx`;
     const { fileID } = await tcb.uploadBuffer(cloudPath, modelBuf);
     log.info(`新模型已上传: ${version} ${(modelBuf.length / 1024 / 1024).toFixed(2)}MB sha=${modelSha256.slice(0, 12)}`);
@@ -394,4 +419,4 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
   }
 }
 
-module.exports = { runTraining, prepareDataset, makeVersion, shortGitSha };
+module.exports = { runTraining, prepareDataset, makeVersion, makeRunId, shortGitSha };
