@@ -71,7 +71,13 @@ function makeQuery(rawQuery) {
       const r = await rawQuery.count();
       return { total: Number((r && r.total) || 0) };
     },
-    update: (arg) => rawQuery.update(unwrapArg(arg)),
+    update: async (arg) => {
+      const r = await rawQuery.update(unwrapArg(arg));
+      // v4 返回 { updated }，wx-server-sdk 返回 { stats: { updated } }；
+      // 统一成 wx 形状，调用方（认领/完成/心跳）都用 stats.updated 判断是否抢到。
+      const n = Number((r && (r.updated != null ? r.updated : (r.stats && r.stats.updated))) || 0);
+      return { ...r, stats: { updated: n } };
+    },
     remove: () => rawQuery.remove(),
     limit: (n) => makeQuery(rawQuery.limit(n)),
     skip: (n) => makeQuery(rawQuery.skip(n)),
@@ -97,10 +103,12 @@ function makeDoc(rawColl, id) {
     },
     async set(arg) {
       await ref.set(stripId(unwrapArg(arg)));
-      return { updated: 1 };
+      return { stats: { updated: 1 } };
     },
     async update(arg) {
-      return ref.update(stripId(unwrapArg(arg)));
+      const r = await ref.update(stripId(unwrapArg(arg)));
+      const n = Number((r && (r.updated != null ? r.updated : (r.stats && r.stats.updated))) || 0);
+      return { ...r, stats: { updated: n } };
     },
     async remove() {
       return ref.remove();
