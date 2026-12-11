@@ -229,7 +229,8 @@ tcb fn deploy aiAgent --force --install-dependency true -e <你的环境ID>
 | `reid_index_meta` | **线上唯一版本契约**：模型/检测器/索引文件/阈值，一次原子切换 |
 | `reid_tasks` | 识猫离线任务队列（检测/提特征/建索引/训练/清理，带租约） |
 | `reid_queries` / `reid_feedback` | 识别流水与用户反馈（是它/不是/去建档），7 天 TTL |
-| `reid_workers` / `reid_sync_state` / `reid_usage` / `reid_train_runs` | Worker 心跳、同步状态、每日限流、训练记录 |
+| `reid_workers` / `reid_sync_state` / `reid_train_runs` | Worker 心跳、同步状态、训练记录 |
+| `reid_usage` | 历史遗留（曾用于每人每天 30 次限流，限额已取消，代码不再读写） |
 
 ### 用户身份校验
 
