@@ -201,6 +201,8 @@ async function main() {
   console.log('下一步：启动 Worker，它会自动检测→提特征→建索引。');
   console.log('索引发布后再把后台「识猫开关」打开（reidOpen=true）。');
   console.log('===============================================');
+  // @cloudbase/node-sdk 会保持连接不退出，CLI 脚本必须显式结束
+  process.exit(0);
 }
 
 main().catch(err => {
