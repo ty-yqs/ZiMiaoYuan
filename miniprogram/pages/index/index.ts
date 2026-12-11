@@ -84,6 +84,12 @@ Page({
       const aiOpen = res.data.aiOpen !== false;
       const base = [{ icon: '📊', label: '数据统计', url: ROUTES.STATS }];
       let quickEntries = aiOpen ? [{ icon: '🐾', label: '猫探长', url: ROUTES.AI_CHAT }, ...base] : base;
+      // 拍照识猫：只有「开关打开 + 索引已就绪」才露出入口，
+      // 否则点了也是「正在准备中」，不如先不显示
+      const reidOpen = res.data.reidOpen === true && res.data.reidReady === true;
+      if (reidOpen) {
+        quickEntries = [{ icon: '🔍', label: '拍照识猫', url: ROUTES.AI_IDENTIFY }, ...quickEntries];
+      }
       if (res.data.uploadOpen === true) {
         quickEntries = [{ icon: '📸', label: '发现猫咪', url: ROUTES.UPLOAD }, ...quickEntries];
       }

@@ -68,7 +68,24 @@ Page({
       this.setData({ targetCatId: options.catId, maxPhotos: 3 });
       wx.setNavigationBarTitle({ title: '记录发现' });
     }
+    // 从「拍照识猫」跳过来：把刚才那张图带进表单，省得用户再选一次
+    if (options.fromReid && options.photoFileId) {
+      this.prefillFromReid(decodeURIComponent(options.photoFileId));
+    }
     this.checkSubmitPermission();
+  },
+
+  /** 把识猫页上传的查询图下载到本地，作为第一个照片槽 */
+  async prefillFromReid(fileId: string) {
+    try {
+      const res = await wx.cloud.downloadFile({ fileID: fileId });
+      if (res && res.tempFilePath) {
+        this.setData({ photos: [res.tempFilePath] });
+      }
+    } catch (e) {
+      // 下载失败就让用户自己重选，不打断流程
+      console.warn('[upload] 识猫图预填失败:', e);
+    }
   },
 
   /** 进入提交页时再次校验提交开关（新增猫咪→uploadOpen，发现记录→recordsOpen） */

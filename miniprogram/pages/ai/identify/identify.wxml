@@ -1,0 +1,149 @@
+<!-- 拍照识猫：选图 → 检测 →（多猫点选）→ Top-K 结果 -->
+<view class="page">
+
+  <!-- ========== 校验 / 加载 ========== -->
+  <view wx:if="{{stage === 'checking'}}" class="center">
+    <text class="hint">{{loadText}}</text>
+  </view>
+
+  <!-- ========== 空闲：引导拍照 ========== -->
+  <block wx:elif="{{stage === 'idle'}}">
+    <view class="hero">
+      <view class="hero-icon">🐾</view>
+      <text class="hero-title">拍一张，认出它是谁</text>
+      <text class="hero-sub">把猫放在画面中央，光线充足，尽量拍正脸或半身</text>
+    </view>
+
+    <view class="actions">
+      <button class="btn-primary" bindtap="onChoose">拍照 / 从相册选</button>
+    </view>
+
+    <view class="tips">
+      <text class="tip">· 图里有两只以上的猫时，会让你点一下要识别的那只</text>
+      <text class="tip">· 认不出时可以直接去建档，照片会自动带上</text>
+      <text class="tip">· 检索的是已建档的 {{knownCats}} 只猫咪，新来的猫会被标成「不认识」</text>
+    </view>
+  </block>
+
+  <!-- ========== 上传 / 检测 / 识别中 ========== -->
+  <block wx:elif="{{stage === 'uploading' || stage === 'detecting' || stage === 'identifying'}}">
+    <view class="stage-wrap">
+      <view class="stage" style="height: {{stageHeight}}px;">
+        <image wx:if="{{photoPath}}" src="{{photoPath}}" class="photo" mode="widthFix" />
+        <view wx:for="{{detections}}" wx:key="index"
+              class="box {{selectedIndex === index ? 'box-on' : ''}}"
+              style="left:{{item.left}}%;top:{{item.top}}%;width:{{item.width}}%;height:{{item.height}}%;">
+          <text class="box-idx">{{index + 1}}</text>
+        </view>
+      </view>
+      <view class="loading-mask">
+        <view class="spinner"></view>
+        <text class="loading-text">{{loadText}}</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- ========== 多猫点选 ========== -->
+  <block wx:elif="{{stage === 'choose_cat'}}">
+    <view class="banner">图里有 {{catCount}} 只猫，点一下要识别的那只</view>
+    <view class="stage-wrap">
+      <view class="stage" style="height: {{stageHeight}}px;">
+        <image src="{{photoPath}}" class="photo" mode="widthFix" />
+        <view wx:for="{{detections}}" wx:key="index"
+              class="box {{selectedIndex === index ? 'box-on' : ''}}"
+              style="left:{{item.left}}%;top:{{item.top}}%;width:{{item.width}}%;height:{{item.height}}%;"
+              data-index="{{index}}" bindtap="onPickBox">
+          <text class="box-idx">{{index + 1}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="actions">
+      <button class="btn-primary" bindtap="onConfirmPick" disabled="{{selectedIndex < 0}}">
+        {{selectedIndex < 0 ? '先点一只猫' : '识别第 ' + (selectedIndex + 1) + ' 只'}}
+      </button>
+      <button class="btn-ghost" bindtap="onReset">重新拍一张</button>
+    </view>
+  </block>
+
+  <!-- ========== 结果 ========== -->
+  <block wx:elif="{{stage === 'result'}}">
+    <view class="stage-wrap">
+      <view class="stage" style="height: {{stageHeight}}px;">
+        <image src="{{photoPath}}" class="photo" mode="widthFix" />
+        <view wx:if="{{detections.length && detections[selectedIndex]}}" class="box box-ok"
+              style="left:{{detections[selectedIndex].left}}%;top:{{detections[selectedIndex].top}}%;width:{{detections[selectedIndex].width}}%;height:{{detections[selectedIndex].height}}%;">
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{decision === 'match'}}" class="verdict verdict-match">
+      {{topK[0].catName ? '最像的是「' + topK[0].catName + '」' : '找到最像的猫了'}}
+    </view>
+    <view wx:else class="verdict verdict-unknown">
+      没认出来，可能是新来的猫
+    </view>
+
+    <!-- Top-K 卡片 -->
+    <view class="cards">
+      <view wx:for="{{topK}}" wx:key="catId" class="card {{index === 0 ? 'card-first' : ''}}">
+        <image class="avatar" src="{{item.avatarLocal}}" mode="aspectFill" />
+        <view class="card-body">
+          <view class="card-row">
+            <text class="cat-name">{{item.catName}}</text>
+            <text class="badge {{index === 0 ? 'badge-high' : 'badge-mid'}}">{{index === 0 ? '最像' : '也很像'}}</text>
+          </view>
+          <text class="cat-sub">{{item.color || '未知毛色'}} · {{item.photoCount || 0}} 张照片
+            <text wx:if="{{item.specialStatus === 'missing'}}" class="special"> · 失踪</text>
+            <text wx:elif="{{item.specialStatus === 'adopted'}}" class="special"> · 已领养</text>
+            <text wx:elif="{{item.specialStatus === 'passedAway'}}" class="special"> · 去喵星</text>
+          </text>
+          <view class="score-bar">
+            <view class="score-fill" style="width: {{item.score * 100}}%;"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="actions">
+      <button wx:if="{{topK.length}}" class="btn-primary"
+              data-catid="{{topK[0].catId}}" data-rank="0" bindtap="onConfirmCat">
+        是它，查看档案
+      </button>
+      <button wx:if="{{topK.length > 1}}" class="btn-ghost"
+              data-catid="{{topK[1].catId}}" data-rank="1" bindtap="onConfirmCat">
+        其实是「{{topK[1].catName}}」
+      </button>
+      <button class="btn-ghost" bindtap="onRejectAll">都不是</button>
+      <button class="btn-link" bindtap="onCreateNew">都不是，帮它建档 →</button>
+      <button class="btn-plain" bindtap="onReset">再拍一张</button>
+    </view>
+  </block>
+
+  <!-- ========== 没看到猫 ========== -->
+  <block wx:elif="{{stage === 'no_cat'}}">
+    <view class="stage-wrap">
+      <view class="stage" style="height: {{stageHeight}}px;">
+        <image wx:if="{{photoPath}}" src="{{photoPath}}" class="photo" mode="widthFix" />
+      </view>
+    </view>
+    <view class="verdict verdict-unknown">没看到猫，把猫拍全一点再试</view>
+    <view class="actions">
+      <button class="btn-primary" bindtap="onReset">重拍一张</button>
+      <button class="btn-ghost" bindtap="onAllowFullImage">照片里有猫，按整图识别</button>
+      <button class="btn-link" bindtap="onCreateNew">这是只新猫，去建档 →</button>
+    </view>
+  </block>
+
+  <!-- ========== 出错 ========== -->
+  <block wx:elif="{{stage === 'error'}}">
+    <view class="center">
+      <view class="hero-icon">😿</view>
+      <text class="hint">{{errMsg}}</text>
+      <view class="actions">
+        <button class="btn-primary" bindtap="onRetryBootstrap">重试</button>
+        <button class="btn-ghost" bindtap="onReset" wx:if="{{photoPath}}">换一张</button>
+      </view>
+    </view>
+  </block>
+
+</view>

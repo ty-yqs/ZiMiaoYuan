@@ -16,7 +16,8 @@
     "pages/about/about",
     "pages/article/article",
     "pages/ai/chat/chat",
-    "pages/ai/poster/poster"
+    "pages/ai/poster/poster",
+    "pages/ai/identify/identify"
   ],
   "window": {
     "backgroundColor": "#FFF8EC",

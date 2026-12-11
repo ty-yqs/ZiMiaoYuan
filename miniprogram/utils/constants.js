@@ -20,6 +20,7 @@ const ROUTES = {
   ARTICLE: '/pages/article/article',
   AI_CHAT: '/pages/ai/chat/chat',
   AI_POSTER: '/pages/ai/poster/poster',
+  AI_IDENTIFY: '/pages/ai/identify/identify',
 };
 
 /** 存储 Key */
@@ -61,6 +62,7 @@ const CLOUD_FUNCTIONS = {
   AI_TASK_CREATE: 'aiTaskCreate',
   AI_TASK_STATUS: 'aiTaskStatus',
   AI_POSTER_QR: 'aiPosterQr',
+  REID_IDENTIFY: 'reidIdentify',
 };
 
 /** 猫咪毛色标签颜色映射 */

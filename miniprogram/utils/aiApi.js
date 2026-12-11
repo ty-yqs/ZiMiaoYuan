@@ -83,6 +83,31 @@ function aiPosterQr(catId) {
 }
 
 /**
+ * 拍照识猫：检测 + 裁剪 + Top-K 检索
+ *
+ * @param {{fileId:string, box?:number[], allowFullImage?:boolean}} data
+ *   box 为归一化 [x,y,w,h]；多猫时先不带 box 调用一次，拿到 need_choice 后再带 box 调一次
+ */
+function aiIdentify(data) {
+  return callCloudFunction(CLOUD_FUNCTIONS.REID_IDENTIFY, data);
+}
+
+/**
+ * 识猫就绪状态（入口显示用）
+ */
+function aiIdentifyStatus() {
+  return callCloudFunction(CLOUD_FUNCTIONS.REID_IDENTIFY, { action: 'status' });
+}
+
+/**
+ * 识猫反馈：confirm / correct / reject / new_cat
+ * @param {{queryId:string, feedbackAction:string, chosenCatId?:string, rejectedCatIds?:string[], modelVersion?:string, scores?:number[]}} data
+ */
+function aiIdentifyFeedback(data) {
+  return callCloudFunction(CLOUD_FUNCTIONS.REID_IDENTIFY, { action: 'feedback', ...data });
+}
+
+/**
  * 部署体检：一次查完密钥、集合、知识库、任务队列、今日用量
  * @returns {Promise<{code:number,message:string,data:any}>}
  */
@@ -92,6 +117,9 @@ function aiHealth() {
 
 module.exports = {
   aiHealth,
+  aiIdentify,
+  aiIdentifyStatus,
+  aiIdentifyFeedback,
   aiPing,
   aiChat,
   aiVisionPrefill,
