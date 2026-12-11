@@ -30,7 +30,7 @@ const TARGETS = {
  * 否则线上与离线会出现两套实现漂移。这里不带 db.js（Worker 用 @cloudbase/node-sdk）。
  */
 const PURE_TARGETS = {
-  'deploy/reid-worker/lib/reid': ['config.js', 'image.js', 'detector.js', 'onnx.js', 'score.js', 'engine.js'],
+  'deploy/reid-worker/lib/reid': ['config.js', 'response.js', 'image.js', 'detector.js', 'onnx.js', 'score.js', 'engine.js'],
 };
 
 const CHECK = process.argv.includes('--check');
