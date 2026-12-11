@@ -39,6 +39,7 @@ async function main() {
   const n = Number(arg('n', 5));
   const setOpen = process.argv.includes('--set-open');
   const fnName = String(arg('fn', 'reidIdentify'));
+  const multiMode = process.argv.includes('--multi');
 
   if (setOpen) {
     const cur = (await db.collection('settings').doc('global').get()).data;
@@ -52,9 +53,11 @@ async function main() {
     process.exit(2);
   }
 
-  // 抽样的 ok 图
-  const pool = await db.collection(COLLECTIONS.PHOTOS).where({ quality: QUALITY.OK }).limit(200).get();
-  const candidates = (pool.data || []).filter(p => p.box && p.fileId);
+  // 抽样：默认 ok 图（自匹配），--multi 时抽多猫图（验证 need_choice 分支）
+  const wantQuality = multiMode ? QUALITY.MULTI_CAT : QUALITY.OK;
+  const pool = await db.collection(COLLECTIONS.PHOTOS).where({ quality: wantQuality }).limit(200).get();
+  const candidates = (pool.data || []).filter(p => p.fileId
+    && (multiMode ? (p.boxes || []).length >= 2 : p.box));
   if (candidates.length < n) {
     console.error(`ok 图不足（${candidates.length} 张）`);
     process.exit(2);
@@ -83,6 +86,7 @@ async function main() {
   let hit1 = 0;
   let hit3 = 0;
   const rows = [];
+  let multiOk = 0;
 
   for (const p of picked) {
     try {
@@ -92,10 +96,29 @@ async function main() {
       uploaded.push(up.fileID);
 
       const t0 = Date.now();
-      const res = await app.callFunction({ name: fnName, data: { fileId: up.fileID, token } });
+      const call = async (payload) => {
+        const r = await app.callFunction({ name: fnName, data: { ...payload, token } });
+        const o = r && r.result ? r.result : r;
+        return o || {};
+      };
+      let data = (await call({ fileId: up.fileID })).data || {};
       const elapsed = Date.now() - t0;
-      const out = res && res.result ? res.result : res;
-      const data = (out && out.data) || {};
+
+      if (multiMode) {
+        const needChoice = data.decision === 'need_choice' && (data.detections || []).length >= 2;
+        if (needChoice) {
+          // 第二次调用带第一个框，应进入正常检索
+          const d2 = (await call({ fileId: up.fileID, box: data.detections[0].box })).data || {};
+          const ok2 = d2.decision === 'match' || d2.decision === 'unknown';
+          if (ok2) multiOk++;
+          console.log(`  ${ok2 ? 'OK  ' : 'FAIL'} need_choice=${needChoice} dets=${(data.detections || []).length} → 带框后 decision=${d2.decision} top1=${(d2.topK && d2.topK[0] && d2.topK[0].catName) || '-'}`);
+          rows.push({ mode: 'multi', dets: (data.detections || []).length, secondDecision: d2.decision, top1: (d2.topK && d2.topK[0]) || null });
+        } else {
+          console.log(`  FAIL 期望 need_choice，实际 decision=${data.decision} dets=${(data.detections || []).length}`);
+          rows.push({ mode: 'multi', decision: data.decision });
+        }
+        continue;
+      }
 
       const top = (data.topK || []);
       const rank = top.findIndex(x => x.catId === p.catId);
@@ -120,7 +143,11 @@ async function main() {
   }
 
   console.log('');
-  console.log(`=== 结果：Top-1 ${hit1}/${rows.length}，Top-3 ${hit3}/${rows.length} ===`);
+  if (multiMode) {
+    console.log(`=== 多猫分支：${multiOk}/${rows.length} 正确进入 need_choice 并可在带框后检索 ===`);
+  } else {
+    console.log(`=== 结果：Top-1 ${hit1}/${rows.length}，Top-3 ${hit3}/${rows.length} ===`);
+  }
   console.log(JSON.stringify(rows, null, 1).slice(0, 2000));
 
   // 清理
@@ -130,7 +157,7 @@ async function main() {
   } catch (e) { /* ignore */ }
   console.log('已清理临时 token 与查询图');
 
-  process.exit(hit1 === rows.length ? 0 : 1);
+  process.exit((multiMode ? multiOk === rows.length : hit1 === rows.length) ? 0 : 1);
 }
 
 main().catch(e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
