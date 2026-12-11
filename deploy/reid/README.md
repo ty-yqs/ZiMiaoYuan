@@ -245,7 +245,52 @@ node bin/run-one.js --type train --force # 同一份数据也强制重训（跳�
 - **训练集硬约束**：**不使用含多只猫的照片**（`catCount > 1` 一律排除，即使人工复核成 ok）。
 - 训练产物（onnx/ckpt/metrics/log）都在 `reid-data/`，不进仓库。
 
-### 4.3 评估与冒烟
+### 4.3 换检测器（提升检测召回）
+
+检测器是版本契约的一部分：换了检测器，裁剪框就变，**全库必须重检 + 重提特征 + 重建索引**。
+用脚本一条命令完成，不用手工改 meta：
+
+```bash
+cd deploy/reid-worker
+node bin/switch-detector.js \
+  --onnx /path/yolov8n.onnx \
+  --version d-yolov8n-640-v1 \
+  --format yolov8 \        # yolox | yolov8
+  --size 640 \
+  --conf 0.30
+
+# 回滚到旧检测器（一条命令）
+node bin/switch-detector.js --rollback-to d-yoloxnano-v1
+```
+
+切换后 Worker 会自动重跑：检测 337 张 → 重提特征 → 重建索引（约 15–20 分钟）。
+用 `bin/status.js` 观察 `清洗` 与 `索引` 变化。
+
+**实测对照（同批 40 张抽样）**
+
+| 检测器 | ok 图检出率 | no_cat 图检出率 | 单张耗时（4 核） |
+|---|---|---|---|
+| YOLOX-Nano 416, conf 0.35 | 100% | 0% | 29ms |
+| YOLOv8n 640, conf 0.25 | 100% | **65%** | 57ms |
+
+> 结论：之前 `no_cat` 高达 40% **不是分辨率问题**（放大 2x/3x 复测仍几乎检不出），
+> 而是 YOLOX-Nano 这个模型对校园猫照片（远、小、遮挡）召回不足。换 YOLOv8n 后
+> 检出率 59% → 83%，可用图 189 → 248，Rank-1 41.8% → 57.7%。
+
+**内存与延迟（实测）**
+
+| 项 | 数值 |
+|---|---|
+| 云函数内存配置 | **1024MB**（`tcb config update fn reidIdentify --memory 1024 --timeout 20`） |
+| 实测峰值内存 | 160–168MB（512MB 其实够用；给 1024MB 主要是买 CPU 配额，推理更快） |
+| 暖态延迟 | 函数内 700–1000ms（换 YOLOv8n 前是 1200–2100ms） |
+| 冷启动最坏 | 约 11s（要下载 13MB 检测器 + 4.7MB 模型 + 索引），超时设 20s |
+
+**许可证提醒**：YOLOv8n 是 **AGPL-3.0**。若项目要商用/闭源分发，建议换
+YOLOX-S（Apache-2.0，需自行导出，解码格式 `yolox` 直接兼容）或 YOLOv6（Apache-2.0）。
+公益/校内用途一般无碍，但需要自己确认。
+
+### 4.4 评估与冒烟
 
 ```bash
 node deploy/reid/scripts/eval-offline.js               # 留一交叉验证（闭集指标）
@@ -256,7 +301,7 @@ node deploy/reid/scripts/smoke-identify.js --multi --n 3  # 验证多猫点选�
 
 `smoke-identify.js --set-open` 可顺手把 `reidOpen` 打开（灰度时用）。
 
-### 4.4 数据清洗
+### 4.5 数据清洗
 
 后台「拍照识猫 → 数据清洗」：
 
@@ -289,10 +334,11 @@ node deploy/reid/scripts/smoke-identify.js --multi --n 3  # 验证多猫点选�
 
 | 项目 | 数值 | 说明 |
 |---|---|---|
-| 索引规模 | 52 猫 / 189 图 | 337 张候选里清洗掉 148 张（no_cat 133、多猫 11、低质 4） |
-| 留一交叉验证 Rank-1 | **41.8%** | 跨照片识别（同猫不同图），比零样本基线 32.3% 有提升 |
-| Rank-5 | **72.5%** | 所以 UI 始终展示 Top-3，别只给第一 |
-| mAP | 56.0% | |
+| 索引规模 | **55 猫 / 248 图** | 337 张候选里可用 248（no_cat 53、多猫 18、ambiguous 14） |
+| 检测器 | **YOLOv8n @640, conf 0.30** | 检出率 59% → **83%**（YOLOX-Nano 漏检 82 张） |
+| 留一交叉验证 Rank-1 | **57.7%** | 换检测器 + 重训后，比上一版 41.8% 提升 16 个百分点 |
+| Rank-5 | **83.5%** | 所以 UI 始终展示 Top-3，别只给第一 |
+| mAP | 69.2% | |
 | 端到端自匹配 | 8/8 命中，score 0.91–1.0 | 验证链路正确性（原字节回传） |
 | 端到端「模拟真实上传」 | **9/10 命中** | 原图重压缩为 720px JPEG q60 再上传，最接近手机实拍 |
 | 查询延迟 | 暖 1.0–1.5s / 冷 5–8s | 含检测 + 冷启动时下载模型与索引 |
