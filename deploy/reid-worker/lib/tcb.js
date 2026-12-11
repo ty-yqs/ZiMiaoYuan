@@ -1,7 +1,14 @@
 /**
  * CloudBase 访问层（Worker 侧）：@cloudbase/node-sdk + CAM 子用户密钥
  *
- * 所有跨机请求都是 Worker **出站**发起：云端永远不主动连 Worker。
+ * 注意一个坑：**node-sdk v4 的写接口是平铺对象**，
+ *   coll.add({ v: 1 })        / doc(id).set({ v: 1 })      / query.update({ u: 1 })
+ * 而云函数用的 wx-server-sdk 是 `{ data: ... }` 包装：
+ *   coll.add({ data: { v: 1 } })
+ * 两套写法混用会把整个 {data:...} 当文档字段存进去（实测踩到）。
+ *
+ * 为了 Worker 侧调用风格与云端一致（便于共享代码/心智），这里加一层 Proxy 适配：
+ * 写方法自动把 `{ data: X }` 解包成 X；读方法原样透传。
  */
 
 const tcb = require('@cloudbase/node-sdk');
@@ -25,17 +32,49 @@ function init(cfg) {
 }
 
 function getApp() {
-  if (!app) throw new Error('CloudBase 尚未初始化，请先调用 init(cfg)');
-  return app;
+  if (app) return app;
+  throw new Error('CloudBase 尚未初始化，请先调用 init(cfg)');
 }
 
 function getDB() {
-  if (!db) throw new Error('CloudBase 尚未初始化，请先调用 init(cfg)');
-  return db;
+  if (db) return db;
+  throw new Error('CloudBase 尚未初始化，请先调用 init(cfg)');
+}
+
+function unwrapArgs(args) {
+  return args.map((arg) => {
+    if (arg && typeof arg === 'object' && !Array.isArray(arg)) {
+      const keys = Object.keys(arg);
+      if (keys.length === 1 && keys[0] === 'data') return arg.data;
+    }
+    return arg;
+  });
+}
+
+const WRITE_METHODS = new Set(['add', 'set', 'update']);
+const CHAIN_METHODS = new Set(['doc', 'where', 'limit', 'skip', 'orderBy', 'field']);
+
+/** 把 SDK 对象包成「wx-server-sdk 风格」的写接口 */
+function wrap(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 4) return obj;
+  return new Proxy(obj, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== 'function') return value;
+
+      if (WRITE_METHODS.has(prop)) {
+        return (...args) => value.apply(target, unwrapArgs(args));
+      }
+      if (CHAIN_METHODS.has(prop)) {
+        return (...args) => wrap(value.apply(target, args), depth + 1);
+      }
+      return value.bind(target);
+    },
+  });
 }
 
 function coll(name) {
-  return getDB().collection(name);
+  return wrap(getDB().collection(name));
 }
 
 /** 存储适配器：给 common/reid/engine.js 用 */
@@ -49,10 +88,6 @@ function storage() {
   };
 }
 
-/**
- * 上传 Buffer 到云存储
- * @returns {Promise<{fileID:string}>}
- */
 async function uploadBuffer(cloudPath, buffer) {
   const res = await getApp().uploadFile({ cloudPath, fileContent: buffer });
   return { fileID: res.fileID };
@@ -107,4 +142,5 @@ module.exports = {
   downloadBuffer,
   deleteFiles,
   fetchAll,
+  unwrapArgs,
 };
