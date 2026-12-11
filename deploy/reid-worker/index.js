@@ -26,6 +26,7 @@ const pipeline = require('./lib/pipeline');
 const indexer = require('./lib/indexer');
 const trainer = require('./lib/trainer');
 const schedule = require('./lib/schedule');
+const { createRunner } = require('./lib/runner');
 const engineMod = require('./lib/engine');
 const health = require('./lib/health');
 const { RetryLater } = require('./lib/gpu');
@@ -130,81 +131,9 @@ async function cleanupQueries() {
   return { deleted };
 }
 
-/** 执行一个任务 */
-async function runTask(task) {
-  const metaInfo = await engineMod.getEngine(cfg);
-  const meta = metaInfo.meta;
-  if (!meta) throw new RetryLater('reid_index_meta 还没有模型信息，先上传模型', 120000);
-
-  const progress = (p) => tasks.reportProgress(task, p * 100).catch(() => {});
-
-  switch (task.type) {
-    case 'detect_photos': {
-      const items = (task.payload && task.payload.items) || await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
-      if (!items.length) return { skipped: true, reason: '没有待检测照片' };
-      const engine = metaInfo.engine;
-      const res = await pipeline.detectPhotos(cfg, meta, items, engine, progress);
-
-      // 有新 OK 图 → 排索引重建；有新图 → 继续排下一批
-      await tasks.enqueue({ type: 'build_index', payload: { reason: 'detect' }, dedupe: true });
-      if (res.ok > 0) {
-        const next = await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
-        if (next.length) await tasks.enqueue({ type: 'detect_photos', payload: { items: next } });
-      }
-      return res;
-    }
-
-    case 'embed_photos': {
-      const items = (task.payload && task.payload.items) || await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
-      if (!items.length) return { skipped: true, reason: '没有待提特征照片' };
-      const engine = metaInfo.engine;
-      const res = await pipeline.embedPhotos(cfg, meta, items, engine, progress);
-      if (res.added > 0) {
-        await tasks.enqueue({ type: 'build_index', payload: { reason: 'embed' }, dedupe: true });
-        // 继续下一批
-        const next = await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
-        if (next.length) {
-          await tasks.enqueue({
-            type: 'embed_photos',
-            payload: { items: next.map(x => ({ catId: x.catId, fileId: x.fileId, box: x.box })) },
-          });
-        }
-      }
-      return res;
-    }
-
-    case 'build_index': {
-      // 还有待处理的图就先不建索引，避免发布不完整索引
-      const metaFresh = await engineMod.readMeta();
-      const res = await indexer.buildAndPublish(cfg, metaFresh || meta);
-      return res;
-    }
-
-    case 'train': {
-      const res = await trainer.runTraining(cfg, meta, progress, {
-        force: !!(task.payload && task.payload.force),
-        expectConfigKey: (task.payload && task.payload.configKey) || '',
-      });
-      // 门禁未通过时没有切换模型，重建索引没有意义（还会把旧模型的索引重发一遍）
-      if (res && res.gated) {
-        return res;
-      }
-      // 新模型切换后，全库重提特征；下一轮 scan 会自动发现缺失并排队
-      await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain' }, dedupe: true });
-      return res;
-    }
-
-    case 'cleanup': {
-      const res = await cleanupQueries();
-      return res;
-    }
-
-    default:
-      throw new Error(`未知任务类型: ${task.type}`);
-  }
-}
-
 /** 单次 tick */
+let runTask = null;   // 由 main() 用 createRunner 注入
+
 async function tick() {
   mainLog.debug('tick: reap');
   await tasks.reapExpired(cfg.workerId);
@@ -295,6 +224,10 @@ async function main() {
     const gpus = await health.gpuSummary();
     mainLog.info(`GPU: ${gpus.map(g => `#${g.index} ${g.freeMb}MB/${g.util}%`).join(', ') || '不可见'}`);
   } catch (e) { /* ignore */ }
+
+  runTask = createRunner({
+    cfg, engineMod, gallery, pipeline, indexer, trainer, tasks, cleanupQueries,
+  });
 
   const meta = await engineMod.readMeta();
   if (!meta) {

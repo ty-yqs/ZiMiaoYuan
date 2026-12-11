@@ -60,6 +60,12 @@ async function resetRunning() {
   console.log('已重置 running 任务:', JSON.stringify(res));
 }
 
+const { createRunner } = require('../lib/runner');
+
+const runTask = createRunner({
+  cfg, engineMod, gallery, pipeline, indexer, trainer, tasks,
+});
+
 async function runOnce(typeFilter) {
   const task = await tasks.claimNext(`${cfg.workerId}-manual`);
   if (!task) return false;
@@ -69,41 +75,14 @@ async function runOnce(typeFilter) {
   }
 
   mainLog.info(`执行 ${task.type} ${task._id}`);
-  const metaInfo = await engineMod.getEngine(cfg);
-  const meta = metaInfo.meta;
-  if (!meta) throw new Error('meta 未初始化，先跑 bin/bootstrap.js');
-
-  const progress = (p) => tasks.reportProgress(task, p * 100).catch(() => {});
-
-  let result;
-  switch (task.type) {
-    case 'detect_photos': {
-      const items = (task.payload && task.payload.items) || await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
-      result = await pipeline.detectPhotos(cfg, meta, items, metaInfo.engine, progress);
-      await tasks.enqueue({ type: 'build_index', payload: { reason: 'detect' }, dedupe: true });
-      break;
-    }
-    case 'embed_photos': {
-      const items = (task.payload && task.payload.items) || await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
-      result = await pipeline.embedPhotos(cfg, meta, items, metaInfo.engine, progress);
-      await tasks.enqueue({ type: 'build_index', payload: { reason: 'embed' }, dedupe: true });
-      break;
-    }
-    case 'build_index':
-      result = await indexer.buildAndPublish(cfg, meta);
-      break;
-    case 'train':
-      result = await trainer.runTraining(cfg, meta, progress, {
-        force: !!(task.payload && task.payload.force),
-        expectConfigKey: (task.payload && task.payload.configKey) || '',
-      });
-      break;
-    default:
-      throw new Error(`run-one 不支持的任务类型: ${task.type}`);
+  try {
+    const result = await runTask(task);
+    await tasks.complete(task, result);
+    mainLog.info(`完成 ${task.type}: ${JSON.stringify(result).slice(0, 400)}`);
+  } catch (err) {
+    await tasks.fail(task, err);
+    throw err;
   }
-
-  await tasks.complete(task, result);
-  mainLog.info(`完成 ${task.type}: ${JSON.stringify(result).slice(0, 400)}`);
   return true;
 }
 

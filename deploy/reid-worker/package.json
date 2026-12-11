@@ -9,7 +9,11 @@
   },
   "scripts": {
     "start": "node index.js",
-    "doctor": "node doctor.js"
+    "doctor": "node doctor.js",
+    "retrain": "node bin/retrain-and-sync.js",
+    "sync": "node bin/retrain-and-sync.js --skip-train",
+    "status": "node bin/status.js",
+    "schedule": "node bin/check-train-schedule.js"
   },
   "dependencies": {
     "@cloudbase/node-sdk": "^4.2.2",
