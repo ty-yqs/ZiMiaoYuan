@@ -99,12 +99,19 @@ async function checkPublishGuard(cfg, meta, cats) {
     // 它们永远不会有向量，用它们当分母会让正常索引被误判成「残缺」并拒绝发布。
     const db = tcb.getDB();
     const _ = db.command;
+    const gallery = require('./gallery');
+    const split = await require('./evalSplit').loadSplit();
+    const des = await gallery.loadDesiredPhotos(cfg, { evalSplit: split });
+    const desiredKeys = new Set(des.photos.map(p => `${p.catId}|${p.fileId}`));
+
     const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {
       box: _.neq(null),
       catCount: _.lte(1),
-    }, { fields: { quality: true, reviewStatus: true, embedBlocked: true } });
+    }, { fields: { catId: true, fileId: true, quality: true, reviewStatus: true, embedBlocked: true } });
     expected = rows.filter(r => {
-      if (!r.quality && !r.reviewStatus) return false;
+      // 必须同时在「建库清单」里：清单按每猫上限截断，
+      // 被截掉的图本来就该没有向量，拿它们当分母会误判成残缺
+      if (!desiredKeys.has(`${r.catId}|${r.fileId}`)) return false;
       const ok = r.quality === 'ok' || r.reviewStatus === 'approved' || r.reviewStatus === 'provisional';
       return ok && !r.embedBlocked;
     }).length;
