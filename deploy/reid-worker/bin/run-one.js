@@ -93,7 +93,10 @@ async function runOnce(typeFilter) {
       result = await indexer.buildAndPublish(cfg, meta);
       break;
     case 'train':
-      result = await trainer.runTraining(cfg, meta, progress, { force: !!(task.payload && task.payload.force) });
+      result = await trainer.runTraining(cfg, meta, progress, {
+        force: !!(task.payload && task.payload.force),
+        expectConfigKey: (task.payload && task.payload.configKey) || '',
+      });
       break;
     default:
       throw new Error(`run-one 不支持的任务类型: ${task.type}`);

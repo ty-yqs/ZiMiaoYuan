@@ -181,7 +181,10 @@ async function runTask(task) {
     }
 
     case 'train': {
-      const res = await trainer.runTraining(cfg, meta, progress, { force: !!(task.payload && task.payload.force) });
+      const res = await trainer.runTraining(cfg, meta, progress, {
+        force: !!(task.payload && task.payload.force),
+        expectConfigKey: (task.payload && task.payload.configKey) || '',
+      });
       // 门禁未通过时没有切换模型，重建索引没有意义（还会把旧模型的索引重发一遍）
       if (res && res.gated) {
         return res;

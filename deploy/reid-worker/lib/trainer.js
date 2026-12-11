@@ -190,6 +190,15 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     // 「检查说不用训练 / 训练又说该重训」两套口径打架。
     const configKey = dataset.trainingConfigKey(cfg, meta);
 
+    // 入队时若带了 configKey，说明是「按那一刻的超参」决定要训练的。
+    // 正常情况下 schedule 与 Worker 是同一个进程、同一个 cfg，必然相等；
+    // 不相等只可能是「用 CLI 换了一套 env 入队」，这时要明确告警，
+    // 不能悄悄按 Worker 的配置训出另一个版本。
+    if (opts.expectConfigKey && opts.expectConfigKey !== configKey) {
+      log.warn(`任务里的超参与当前 Worker 配置不一致：入队=${opts.expectConfigKey} 当前=${configKey}；`
+        + '将按当前 Worker 配置执行。用 CLI 入队时请确保 env 与 Worker 一致。');
+    }
+
     if (!opts.force) {
       const reusable = await findReusableRun(cfg, ds.datasetHash, configKey);
       if (reusable) {
