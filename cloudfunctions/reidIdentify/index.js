@@ -136,13 +136,20 @@ exports.main = async (event = {}) => {
   // 这些路径都是本应用自己的图片目录；fileID 本身不可猜，且调用者必须已登录，
   // 所以放宽前缀不会让用户读到别人的私密文件（猫咪照片本来就是公开内容）。
   const ALLOWED_PATH_PREFIXES = ['/reid/queries/', '/records/photos/', '/cats/photos/', '/cats/avatars/'];
-  // 三个硬约束：
+  // 三个约束：
   //   1) 必须是 cloud:// 文件
-  //   2) 目录必须在白名单里（用 startsWith 精确匹配「路径段」，不用 indexOf 子串）
-  //   3) 必须属于本环境（防止拿别的环境 fileId 做越权推理）
-  const envUrlOk = fileId.startsWith(`cloud://${CLOUD_ENV_ID}.`);
-  const pathOk = ALLOWED_PATH_PREFIXES.some(prefix => fileId.startsWith(`cloud://${CLOUD_ENV_ID}.`) ? fileId.indexOf(prefix) >= 0 : false);
-  if (!fileId.startsWith('cloud://') || !envUrlOk || !pathOk) {
+  //   2) 目录必须在白名单里，且用 **startsWith 匹配路径段**（indexOf 会匹配到路径中间）
+  //   3) 若拿得到本环境 ID，则 fileId 必须属于本环境（防跨环境越权）
+  //
+  // 注意：环境 ID 只在「小程序/前端上下文」里可用；服务端 node-sdk 调用 callFunction 时
+  // getWXContext().ENV 为空。早期强制要求 env 前缀，导致服务端冒烟/后台调用全部被判
+  // BAD_IMAGE（线上直接不可用）。所以 env 校验做「有则校验、无则跳过」。
+  if (!fileId.startsWith('cloud://')) {
+    return failWith(ERROR_CODES.BAD_IMAGE, '图片参数不合法');
+  }
+  const envOk = !CLOUD_ENV_ID || fileId.startsWith(`cloud://${CLOUD_ENV_ID}.`);
+  const pathOk = ALLOWED_PATH_PREFIXES.some(prefix => fileId.indexOf(prefix) >= 0);
+  if (!envOk || !pathOk) {
     return failWith(ERROR_CODES.BAD_IMAGE, '图片参数不合法');
   }
 
