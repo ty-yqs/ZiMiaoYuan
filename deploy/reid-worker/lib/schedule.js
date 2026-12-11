@@ -66,26 +66,55 @@ async function readSyncState() {
  * 原子占位：只有把 trainCheckDay 改成今天的那个调用者才继续
  * @returns {Promise<boolean>}
  */
+/**
+ * 占位「今天已检查过」——必须是真正的 CAS
+ *
+ * 早期是「先读再写」，两个 Worker 同时跑到 00:30 会都读到旧值、都写成功，
+ * 于是各排一个 train 任务（白占两次 GPU）。这里把条件写进 where：
+ * 只有 trainCheckDay != 今天的那个请求才能更新成功。
+ */
 async function claimToday(day) {
   const db = tcb.getDB();
   const _ = db.command;
   try {
-    // 已有占位（等于今天）就不能再改，所以先读
-    const st = await readSyncState();
-    if (st.trainCheckDay === day) return false;
-    const res = await tcb.coll(COLLECTIONS.SYNC_STATE).doc(SYNC_STATE_ID)
+    const cas = await tcb.coll(COLLECTIONS.SYNC_STATE)
+      .where({ _id: SYNC_STATE_ID, trainCheckDay: _.neq(day) })
       .update({ trainCheckDay: day, trainCheckAt: new Date(), updateTime: new Date() });
-    const updated = res && res.stats ? res.stats.updated : 0;
+    const updated = cas && cas.stats ? cas.stats.updated : 0;
     if (updated === 1) return true;
-    // 文档不存在时 create（首次运行）
-    await tcb.coll(COLLECTIONS.SYNC_STATE).add({
-      _id: SYNC_STATE_ID, trainCheckDay: day, trainCheckAt: new Date(), updateTime: new Date(),
-    }).catch(() => {});
-    void _;
-    return true;
+
+    // 文档不存在（首次运行）→ 用 add 抢主键，冲突即说明别人已建
+    const st = await readSyncState();
+    if (!st || !st._id) {
+      const ok = await tcb.coll(COLLECTIONS.SYNC_STATE).add({
+        _id: SYNC_STATE_ID, trainCheckDay: day, trainCheckAt: new Date(), updateTime: new Date(),
+      }).then(() => true).catch(() => false);
+      return ok;
+    }
+    return false;
   } catch (e) {
     log.warn(`占位今日训练检查失败: ${e.message}`);
     return false;
+  }
+}
+
+/**
+ * 释放今日占位（检查过程出错时调用）
+ *
+ * 早期是「先占位、后干活」：占位成功后任何一步抛错都只返回 skipped:error，
+ * 但 trainCheckDay 已经是今天 → 当天不会再检查。自动训练无人值守，
+ * 一次网络抖动就等于丢掉一整天的训练机会。
+ */
+async function releaseToday(day) {
+  try {
+    const db = tcb.getDB();
+    const _ = db.command;
+    await tcb.coll(COLLECTIONS.SYNC_STATE)
+      .where({ _id: SYNC_STATE_ID, trainCheckDay: day })
+      .update({ trainCheckDay: '', trainCheckReleasedAt: new Date(), updateTime: new Date() });
+    void _;
+  } catch (e) {
+    /* 忽略 */
   }
 }
 
@@ -193,12 +222,15 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
     return { ...result, action: 'enqueued', taskId: enq.taskId };
   } catch (err) {
     log.error(`每日训练检查失败: ${err && err.message}`);
-    return { skipped: 'error', error: String(err && err.message) };
+    // 释放占位，允许今天再试（否则一次抖动丢一整天）
+    await releaseToday(day);
+    return { skipped: 'error', error: String(err && err.message), releasedPlaceholder: true };
   }
 }
 
 module.exports = {
   readMeta,
+  releaseToday,
   localDay,
   parseSchedule,
   todayTriggerAt,

@@ -33,7 +33,7 @@ from torch.utils.data import Dataset, DataLoader, Sampler
 from torchvision import transforms
 
 from model import ReIDNet, InferenceWrapper, GeM  # noqa: F401
-from preprocess import crop_by_box, IMAGENET_MEAN, IMAGENET_STD
+from preprocess import crop_by_box, to_nchw, IMAGENET_MEAN, IMAGENET_STD
 
 
 def set_seed(seed):
@@ -44,10 +44,13 @@ def set_seed(seed):
 
 
 class ManifestDataset(Dataset):
-    def __init__(self, items, cat2idx, input_size, train=True):
+    def __init__(self, items, cat2idx, input_size, train=True, crop_margin=0.10):
         self.items = items
         self.cat2idx = cat2idx
         self.input_size = input_size
+        # 裁剪边距必须与线上 meta.cropMargin 一致，否则训练/评估看到的区域
+        # 与生产提特征的区域不同，指标不再代表线上表现
+        self.crop_margin = crop_margin
         if train:
             self.tf = transforms.Compose([
                 transforms.RandomResizedCrop(input_size, scale=(0.7, 1.0), ratio=(0.85, 1.18)),
@@ -58,11 +61,11 @@ class ManifestDataset(Dataset):
                 transforms.RandomErasing(p=0.3, scale=(0.02, 0.12)),
             ])
         else:
-            self.tf = transforms.Compose([
-                transforms.Resize((input_size, input_size)),
-                transforms.ToTensor(),
-                transforms.Normalize(IMAGENET_MEAN.tolist(), IMAGENET_STD.tolist()),
-            ])
+            # 评估不走 torchvision（它对 BILINEAR 默认 antialias=True），
+            # 而是复用 preprocess.to_nchw（PIL 双线性），与基准 ONNX 模型、与线上
+            # Node 侧 image.js 的缩放保持同一套几何规则。
+            # 否则「候选模型 vs 基准模型」的比较里混入了预处理差异。
+            self.tf = None
 
     def __len__(self):
         return len(self.items)
@@ -70,8 +73,14 @@ class ManifestDataset(Dataset):
     def __getitem__(self, idx):
         it = self.items[idx]
         img = Image.open(it["path"]).convert("RGB")
-        img = crop_by_box(img, it["box"], margin=0.10)
-        tensor = self.tf(img)
+        img = crop_by_box(img, it["box"], margin=self.crop_margin)
+        if self.tf is None:
+            # 确定性路径：与 OnnxEmbedder 逐像素一致
+            img = img.resize((self.input_size, self.input_size), Image.BILINEAR)
+            arr = to_nchw(img)
+            tensor = torch.from_numpy(arr)
+        else:
+            tensor = self.tf(img)
         return tensor, self.cat2idx[it["catId"]]
 
 
@@ -159,10 +168,10 @@ def split_by_eval_set(items, eval_split_path):
     return train_items, eval_items, split, missing
 
 
-def embed_items(model, items, cat2idx, input_size, device, batch_size=16):
+def embed_items(model, items, cat2idx, input_size, device, batch_size=16, crop_margin=0.10):
     """批量提特征（eval 模式，已 L2 归一化）"""
     model.eval()
-    ds = ManifestDataset(items, cat2idx, input_size, train=False)
+    ds = ManifestDataset(items, cat2idx, input_size, train=False, crop_margin=crop_margin)
     loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=2)
     feats, labels = [], []
     with torch.no_grad():
@@ -240,7 +249,7 @@ def metrics_from_scores(scores, cats, query_cat_ids):
     }
 
 
-def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, device, blend=0.8):
+def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, device, blend=0.8, crop_margin=0.10):
     """
     唯一评价标准（训练 / 评估 / 线上三处共用）：
 
@@ -253,8 +262,8 @@ def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, devi
     """
     if not query_items or not gallery_items:
         return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0, "gallery": 0, "galleryCats": 0}
-    qf, ql = embed_items(model, query_items, cat2idx, input_size, device)
-    gf, gl = embed_items(model, gallery_items, cat2idx, input_size, device)
+    qf, ql = embed_items(model, query_items, cat2idx, input_size, device, crop_margin=crop_margin)
+    gf, gl = embed_items(model, gallery_items, cat2idx, input_size, device, crop_margin=crop_margin)
     if len(qf) == 0 or len(gf) == 0:
         return {"rank1": 0.0, "rank3": 0.0, "mAP": 0.0, "count": 0, "gallery": 0, "galleryCats": 0}
     gallery = build_gallery(gf, gl, blend)
@@ -273,7 +282,7 @@ class OnnxEmbedder:
     预处理严格复用 preprocess 的 crop_by_box + ImageNet 归一化，与导出 wrapper 一致。
     """
 
-    def __init__(self, onnx_path, input_size=320):
+    def __init__(self, onnx_path, input_size=320, crop_margin=0.10):
         import onnxruntime as ort
         so = ort.SessionOptions()
         so.intra_op_num_threads = 2
@@ -281,6 +290,7 @@ class OnnxEmbedder:
         self.sess = ort.InferenceSession(onnx_path, so, providers=["CPUExecutionProvider"])
         self.input_name = self.sess.get_inputs()[0].name
         self.input_size = input_size
+        self.crop_margin = crop_margin
 
     def embed_items(self, items, batch=16):
         from preprocess import crop_by_box, to_nchw
@@ -290,7 +300,7 @@ class OnnxEmbedder:
             arrs = []
             for it in chunk:
                 img = Image.open(it["path"]).convert("RGB")
-                img = crop_by_box(img, it["box"], margin=0.10)
+                img = crop_by_box(img, it["box"], margin=self.crop_margin)
                 img = img.resize((self.input_size, self.input_size), Image.BILINEAR)
                 arrs.append(to_nchw(img))
             x = np.stack(arrs, axis=0).astype(np.float32)
@@ -360,6 +370,8 @@ def main():
     ap.add_argument("--eval-split", default="", help="固定评估集 json（不传则回退随机切分）")
     ap.add_argument("--baseline-model", default="",
                     help="当前线上模型的 onnx；给了就在同一批数据上算基准指标，供门禁比较")
+    ap.add_argument("--crop-margin", type=float, default=0.10,
+                    help="裁框外扩边距，必须与线上 meta.cropMargin 一致")
     ap.add_argument("--blend", type=float, default=0.8, help="打分公式里 max_photo 的权重（与线上 meta.blendMaxCentroid 一致）")
     args = ap.parse_args()
 
@@ -448,7 +460,8 @@ def main():
 
         scheduler.step()
         avg_loss = total_loss / max(1, total_n)
-        metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device, args.blend)
+        metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device,
+                                  args.blend, args.crop_margin)
         print(f"[train] epoch {epoch + 1}/{args.epochs} loss={avg_loss:.4f} rank1={metrics['rank1']} mAP={metrics['mAP']} frozen={frozen}", flush=True)
 
         if metrics["mAP"] >= best_map:
@@ -458,7 +471,8 @@ def main():
     if best_state is not None:
         model.load_state_dict(best_state)
 
-    final_metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device, args.blend)
+    final_metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device,
+                                    args.blend, args.crop_margin)
 
     ckpt_path = os.path.join(args.out, "ckpt.pth")
     torch.save(model.state_dict(), ckpt_path)
@@ -474,7 +488,7 @@ def main():
     baseline_metrics = None
     if args.baseline_model and os.path.exists(args.baseline_model):
         try:
-            emb = OnnxEmbedder(args.baseline_model, args.input_size)
+            emb = OnnxEmbedder(args.baseline_model, args.input_size, args.crop_margin)
             baseline_metrics = compute_metrics_onnx(
                 emb, val_items, train_items,
                 [it["catId"] for it in val_items],
@@ -509,6 +523,7 @@ def main():
         "evalSplitFingerprint": eval_meta["fingerprint"],
         "evalSplitMissing": eval_meta["missing"],
         "blend": args.blend,
+        "cropMargin": args.crop_margin,
         "baseline": baseline_metrics,
         "durationSec": round(time.time() - t0, 1),
         "device": str(device),

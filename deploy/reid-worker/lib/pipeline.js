@@ -137,27 +137,46 @@ async function detectPhotos(cfg, meta, items, engine, onProgress, opts = {}) {
     } catch (err) {
       out.failed++;
       log.warn(`检测失败 ${catId} ${fileId}: ${err.message}`);
-      // 坏图/超大图/非 JPEG 也要落一条记录，否则每次全量 diff 都会重试同一张
+      // 坏图要落一条「占位记录」避免每次全量 diff 重试同一张，
+      // 但必须区分「确定性坏图」和「瞬时错误」：
+      //   确定性坏图（非 JPEG / 解码失败 / 超大图）→ 写 excluded 占位，永久排除
+      //   瞬时错误（下载超时 / 网络 / 5xx）→ **不要覆盖已有记录**，交给下轮扫描重试
+      // 早期无条件 set 占位，一次下载超时就把一张正常照片（含人工复核结论）
+      // 覆盖成 excluded，照片永久退出训练集，而它的旧向量却还留在索引里。
+      const msg = String(err.message || err);
+      const transientErr = /timeout|timed out|ECONNRESET|ETIMEDOUT|socket hang up|INVALID_CREDENTIALS|download/i.test(msg);
       try {
         const now = new Date();
-        await tcb.coll(COLLECTIONS.PHOTOS).doc(photoId(catId, fileId)).set({
-          data: {
-            _id: photoId(catId, fileId),
-            catId,
-            fileId,
-            detectorVersion: meta.detectorVersion,
-            catCount: 0,
-            boxes: [],
-            box: null,
-            dominantBox: null,
-            quality: QUALITY.LOW_QUALITY,
-            reviewStatus: REVIEW.EXCLUDED,
-            active: false,
-            error: String(err.message || err).slice(0, 200),
-            createTime: now,
+        const id = photoId(catId, fileId);
+        const exist = await tcb.coll(COLLECTIONS.PHOTOS).doc(id).get().catch(() => null);
+        if (exist && exist.data) {
+          // 已有记录：只记录错误信息，绝不动 quality / reviewStatus / box
+          await tcb.coll(COLLECTIONS.PHOTOS).doc(id).update({
+            detectError: msg.slice(0, 200),
+            detectErrorAt: now,
+            detectErrorTransient: transientErr,
             updateTime: now,
-          },
-        });
+          }).catch(() => {});
+        } else if (!transientErr) {
+          await tcb.coll(COLLECTIONS.PHOTOS).doc(id).set({
+            data: {
+              _id: id,
+              catId,
+              fileId,
+              detectorVersion: meta.detectorVersion,
+              catCount: 0,
+              boxes: [],
+              box: null,
+              dominantBox: null,
+              quality: QUALITY.LOW_QUALITY,
+              reviewStatus: REVIEW.EXCLUDED,
+              active: false,
+              error: msg.slice(0, 200),
+              createTime: now,
+              updateTime: now,
+            },
+          });
+        }
       } catch (e2) {
         log.warn(`写坏图占位记录失败: ${e2.message}`);
       }
@@ -227,7 +246,25 @@ async function embedPhotos(cfg, meta, items, engine, onProgress) {
       out.added++;
     } catch (err) {
       out.failed++;
-      log.warn(`提特征失败 ${item.catId} ${item.fileId}: ${err.message}`);
+      const msg = String(err.message || err);
+      log.warn(`提特征失败 ${item.catId} ${item.fileId}: ${msg}`);
+      // 失败隔离：不记次数的话，一张永远失败的照片会在每次扫描被重新入队，
+      // 导致 syncGallery 的「missingAfter」永远 > 0，索引再也不刷新。
+      // 达到阈值后标记 embedBlocked，选择批次时跳过（可后台手动 retry）。
+      try {
+        const id = photoId(item.catId, item.fileId);
+        const cur = await tcb.coll(COLLECTIONS.PHOTOS).doc(id).get().catch(() => null);
+        const prev = (cur && cur.data && Number(cur.data.embedAttempts || 0)) || 0;
+        const next = prev + 1;
+        await tcb.coll(COLLECTIONS.PHOTOS).doc(id).update({
+          embedError: msg.slice(0, 200),
+          embedAttempts: next,
+          embedBlocked: next >= 5,
+          updateTime: new Date(),
+        }).catch(() => {});
+      } catch (e2) {
+        /* 忽略统计失败 */
+      }
     }
     if (onProgress) onProgress((i + 1) / total);
   }

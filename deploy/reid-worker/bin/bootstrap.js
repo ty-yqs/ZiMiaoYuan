@@ -102,6 +102,31 @@ async function main() {
     console.log(`[bootstrap] 集合：已存在 ${existed.length} 个${created.length ? `，新建 ${created.join(',')}` : ''}`);
   }
 
+  // ===== 版本冲突守卫（必须在任何上传之前！）=====
+  //
+  // 版本号是人工传入的。若同名版本已存在且内容不同，继续上传会**覆盖**云存储里的模型文件，
+  // 而 meta.modelFileId 指向的正是这个路径 → 线上按 sha 校验失败 → 识猫不可用；
+  // 「回滚到那个版本」也会回滚到另一个模型。
+  // 早期守卫写在 upload 之后，等它报错时文件已经被覆盖了，等于没防住。
+  const detShaPre = sha256(fs.readFileSync(detectorPath));
+  const modShaPre = sha256(fs.readFileSync(modelPath));
+  const allowOverwrite = process.argv.includes('--allow-overwrite');
+  for (const [kind, ver, sha] of [['detector', detectorVersion, detShaPre], ['reid', modelVersion, modShaPre]]) {
+    const ex = await tcb.coll(COLLECTIONS.MODELS).where({ kind, version: ver }).limit(1).get();
+    const prev = (ex.data || [])[0];
+    if (!prev) continue;
+    if (prev.sha256 === sha) {
+      console.log(`[bootstrap] ${kind} ${ver} 已存在且内容一致（幂等，继续）`);
+      continue;
+    }
+    if (!allowOverwrite) {
+      console.error(`[bootstrap] 版本号冲突：${kind} ${ver} 已存在但内容不同（旧 ${String(prev.sha256).slice(0, 12)} / 新 ${sha.slice(0, 12)}）`);
+      console.error('            继续将覆盖线上正在使用的模型文件。请换一个 --version，或确认后加 --allow-overwrite。');
+      process.exit(3);
+    }
+    console.warn(`[bootstrap] ${kind} ${ver} 内容不同且指定了 --allow-overwrite，将覆盖`);
+  }
+
   // ===== 检测器 =====
   const detBuf = fs.readFileSync(detectorPath);
   const detSha = sha256(detBuf);
@@ -117,26 +142,6 @@ async function main() {
   console.log(`[bootstrap] 模型已上传 ${modelVersion} ${(modelBuf.length / 1048576).toFixed(2)}MB sha=${modelSha.slice(0, 12)}`);
 
   const now = new Date();
-
-  // ===== 碰撞守卫 =====
-  // 版本号是人为传入的。若同名版本已存在且内容不同，继续下去会覆盖云存储里的模型文件，
-  // 让「回滚到那个版本」变成回滚到另一个模型——必须显式确认才允许覆盖。
-  const allowOverwrite = process.argv.includes('--allow-overwrite');
-  for (const [kind, ver, sha] of [['detector', detectorVersion, detSha], ['reid', modelVersion, modelSha]]) {
-    const ex = await tcb.coll(COLLECTIONS.MODELS).where({ kind, version: ver }).limit(1).get();
-    const prev = (ex.data || [])[0];
-    if (!prev) continue;
-    if (prev.sha256 === sha) {
-      console.log(`[bootstrap] ${kind} ${ver} 已存在且内容一致，按幂等处理`);
-      continue;
-    }
-    if (!allowOverwrite) {
-      console.error(`[bootstrap] 版本号冲突：${kind} ${ver} 已存在但内容不同（旧 sha=${String(prev.sha256).slice(0, 12)} 新 sha=${sha.slice(0, 12)}）`);
-      console.error('            继续将覆盖线上正在/曾经使用的模型文件。请换一个 --version，或确认后加 --allow-overwrite。');
-      process.exit(3);
-    }
-    console.warn(`[bootstrap] ${kind} ${ver} 内容不同且指定了 --allow-overwrite，将覆盖`);
-  }
 
   // ===== reid_models 归档 =====
   const models = [

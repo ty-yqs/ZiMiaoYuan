@@ -92,28 +92,32 @@ async function main() {
     process.exit(2);
   }
 
-  // ---------- 上传 ----------
-  const buf = fs.readFileSync(onnx);
-  const sha = sha256(buf);
-  const cloudPath = `reid/detectors/${version}/detector.onnx`;
-  const up = await tcb.uploadBuffer(cloudPath, buf);
-  console.log(`已上传 ${version} ${(buf.length / 1048576).toFixed(2)}MB sha=${sha.slice(0, 12)}`);
-
-  const now = new Date();
-
-  // 版本号冲突守卫：同名不同内容会覆盖云存储里的旧检测器，导致回滚回错模型
+  // ---------- 版本冲突守卫（必须在上传之前）----------
+  // 同名版本内容不同 → 上传会覆盖云存储里的检测器文件，导致线上校验失败、
+  // 且「回滚到该版本」会回滚到另一个模型。守卫必须在写云存储之前。
+  const bufPre = fs.readFileSync(onnx);
+  const shaPre = sha256(bufPre);
   const prevDoc = await db.collection(COLLECTIONS.MODELS)
     .where({ kind: 'detector', version }).limit(1).get();
   const prev = (prevDoc.data || [])[0];
   const allowOverwrite = process.argv.includes('--allow-overwrite');
-  if (prev && prev.sha256 !== sha) {
+  if (prev && prev.sha256 !== shaPre) {
     if (!allowOverwrite) {
-      console.error(`版本号冲突：检测器 ${version} 已存在但内容不同（旧 sha=${String(prev.sha256).slice(0, 12)} 新 sha=${sha.slice(0, 12)}）`);
+      console.error(`版本号冲突：检测器 ${version} 已存在但内容不同（旧 ${String(prev.sha256).slice(0, 12)} / 新 ${shaPre.slice(0, 12)}）`);
       console.error('继续会覆盖旧文件、让回滚失效。请换 --version，或确认后加 --allow-overwrite。');
       process.exit(3);
     }
     console.warn('指定了 --allow-overwrite，将覆盖同名检测器版本');
   }
+
+  // ---------- 上传 ----------
+  const buf = bufPre;
+  const sha = shaPre;
+  const cloudPath = `reid/detectors/${version}/detector.onnx`;
+  const up = await tcb.uploadBuffer(cloudPath, buf);
+  console.log(`已上传 ${version} ${(buf.length / 1048576).toFixed(2)}MB sha=${sha.slice(0, 12)}`);
+
+  const now = new Date();
 
   // ---------- 归档 ----------
   const exist = await db.collection(COLLECTIONS.MODELS)

@@ -8,10 +8,10 @@
  * 等于让随机数决定「哪个模型上线」。
  *
  * 做法：把「评估用照片」固化成一个持久清单（存云数据库 + 本地文件双份）：
- *   1. 每只猫按 pHash/时间挑 1–2 张作为 query，**永不进入训练**，也**永不进入检索库**
+ *   1. 每只猫挑 1–2 张作为 query：**永不进入训练**，但**必须进入检索库**
  *   2. 清单一旦生成就不再变（只允许新增猫时追加），保证跨版本可比
  *   3. 训练时把这些照片从训练集里剔除
- *   4. 评估时统一在这个 query 集上算 Rank-1/3/mAP，与版本无关
+ *   4. 评估时 gallery 排除这些照片（模拟「没见过这张」，测泛化）
  *
  * 存储：集合 `reid_eval_split`，单文档 `active`：
  *   { version, createdAt, photoIds: [...], byCat: { catId: [fileId, ...] }, items, cats }
@@ -78,7 +78,7 @@ async function loadSplit() {
  *
  * 选择规则：
  *   - 只从「有 ok 检测记录」的照片里选（否则评估跑不了）
- *   - 每只猫按时间取**最早的 1–2 张**（越早越可能带独特角度；且新照片能全用于训练）
+ *   - 每只猫按 sha1(catId|fileId) 排序取前 1–2 张（随机但确定，具代表性、跨版本可比）
  *   - 每只猫至少留 1 张在训练集：若某猫只有 1 张可用，就**不选它**（否则它无法训练）
  */
 async function ensureSplit({ force = false } = {}) {
@@ -193,8 +193,19 @@ async function topUpSplit() {
   existed.photoCount = existed.items.length;
   existed.updatedAt = new Date();
   existed.fingerprint = sha1(existed.items.map(i => `${i.catId}:${i.fileId}`).sort().join('|'));
+  // 用 update + push 追加，避免整篇 set 把并发写入（另一个进程刚补的猫）覆盖掉。
+  // 评估集一旦「悄悄缩水」，跨版本指标就不可比了，而这正是本模块存在的意义。
   await ensureCollection();
-  await tcb.coll(COLLECTION).doc(SPLIT_ID).set({ data: existed });
+  await tcb.coll(COLLECTION).doc(SPLIT_ID).update({
+    items: tcb.getDB().command.push(added),
+    byCat: existed.byCat,
+    cats: existed.cats,
+    photoCount: existed.photoCount,
+    fingerprint: existed.fingerprint,
+    updatedAt: new Date(),
+  }).catch(async () => {
+    await tcb.coll(COLLECTION).doc(SPLIT_ID).set({ data: existed });
+  });
   log.info(`评估集已补新猫：+${added.length} 张，现共 ${existed.photoCount} 张 / ${existed.cats} 只猫`);
   return { split: existed, created: false, added: added.length };
 }

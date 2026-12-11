@@ -189,16 +189,31 @@ async function tick() {
   mainLog.info(`认领任务 ${task.type} ${task._id} (attempts=${task.attempts || 0})`);
 
   currentTask = task;
+  // 租约丢失要立即中止：继续跑等于「和新持有者并发执行同一个任务」
+  // （训练会撞 GPU、建索引会重复上传并覆盖 meta），而且结果也写不回去。
+  let leaseLost = false;
   const hbTimer = setInterval(() => {
     tasks.heartbeat(task).then(ok => {
-      if (!ok) mainLog.warn(`租约已失效: ${task._id}`);
+      if (!ok) {
+        leaseLost = true;
+        mainLog.warn(`租约已失效，本次执行结果将作废: ${task._id}`);
+      }
     }).catch(() => {});
   }, 15000);
 
   try {
     const result = await runTask(task);
-    await tasks.complete(task, result);
-    mainLog.info(`任务完成 ${task.type} ${task._id}: ${JSON.stringify(result).slice(0, 300)}`);
+    if (leaseLost) {
+      mainLog.warn(`任务 ${task.type} ${task._id} 租约已失效，不写回结果（由新持有者完成）`);
+    } else {
+      const done = await tasks.complete(task, result);
+      if (done === false) {
+        mainLog.error(`任务完成写回失败（租约可能已被回收）: ${task.type} ${task._id}`);
+        incompleteResults.push({ taskId: task._id, type: task.type, result });
+      } else {
+        mainLog.info(`任务完成 ${task.type} ${task._id}: ${JSON.stringify(result).slice(0, 300)}`);
+      }
+    }
   } catch (err) {
     // RetryLater（显存不够/依赖暂不可用）与真实失败都走 fail()，由它决定回队还是判失败
     await tasks.fail(task, err);
@@ -209,9 +224,24 @@ async function tick() {
   return true;
 }
 
+/** 写回失败的结果暂存（仅日志用，避免「看起来成功其实没写库」） */
+const incompleteResults = [];
+
 function shutdown(signal) {
   mainLog.warn(`收到 ${signal}，准备退出`);
   running = false;
+  // 正在训练时必须杀掉进程组：run.sh stop 等 30 秒就会 SIGKILL，
+  // 留着 Python 孤儿会一直占着 GPU，而下一次训练会「接管」已死的锁文件 → 同卡并发。
+  try {
+    const killed = trainer.killActiveTraining();
+    if (killed) mainLog.warn('已向训练进程组发送终止信号');
+  } catch (e) { /* ignore */ }
+  // 把执行中的任务主动还回队列（否则要等租约过期才能被其它 Worker 接手）
+  if (currentTask) {
+    const t = currentTask;
+    tasks.abandon(t, `worker 退出(${signal})`).catch(() => {});
+    mainLog.warn(`已归还执行中任务 ${t.type} ${t._id}`);
+  }
 }
 
 async function main() {

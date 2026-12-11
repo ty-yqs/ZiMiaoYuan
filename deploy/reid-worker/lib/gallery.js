@@ -179,6 +179,8 @@ async function syncGallery(cfg, meta, opts = {}) {
     if (!usable) continue;
     if (!d.box) continue;
     if (embedded.has(k)) continue;
+    // 失败隔离：连续失败 5 次的照片不再自动重排，避免「永远失败 → 每次扫描重试 → 索引永不刷新」
+    if (d.embedBlocked) continue;
     toEmbed.push({ ...p, box: d.box });
   }
 
@@ -299,6 +301,7 @@ async function nextEmbedBatch(cfg, meta, limit) {
       || d.reviewStatus === REVIEW.APPROVED
       || d.reviewStatus === REVIEW.PROVISIONAL;
     if (!usable || embedded.has(k)) continue;
+    if (d.embedBlocked) continue;
     out.push({ ...p, box: d.box });
     if (out.length >= limit) break;
   }

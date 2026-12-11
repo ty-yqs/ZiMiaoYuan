@@ -170,6 +170,20 @@ async function prepareDataset(cfg, meta, onProgress, opts = {}) {
 }
 
 /** 跑 Python 训练子进程（带超时） */
+/** 当前正在跑的 Python 训练进程（供 shutdown 时杀进程组用） */
+let activeTrainChild = null;
+let currentKillTrain = null;
+
+/** 外部（Worker 优雅退出）调用：杀掉训练进程组，避免留下孤儿占 GPU */
+function killActiveTraining() {
+  if (currentKillTrain) {
+    log.warn('收到退出信号：正在终止训练进程组');
+    currentKillTrain();
+    return true;
+  }
+  return false;
+}
+
 function runPython(cfg, args, { gpuIndex, timeoutMs }) {
   const script = path.join(__dirname, '..', 'python', 'train.py');
   const env = {
@@ -185,12 +199,37 @@ function runPython(cfg, args, { gpuIndex, timeoutMs }) {
   log.info(`启动训练: gpu=${gpuIndex} script=${rel} log=${logPath}`);
 
   return new Promise((resolve, reject) => {
-    const child = spawn(cfg.pythonBin || 'python', [script, ...args], { env, cwd: cfg.repoRoot });
+    // detached: 建独立进程组，这样能一次性杀掉 Python 及其子进程（DataLoader worker 等）。
+    // 不这么做时 Worker 被 SIGKILL 后 Python 训练进程会变成孤儿继续占 GPU，
+    // 而 GPU 锁文件里只剩死 pid → 下一次训练「接管」锁 → 同一张卡上两个训练并发。
+    const child = spawn(cfg.pythonBin || 'python', [script, ...args], {
+      env, cwd: cfg.repoRoot, detached: true,
+    });
+    activeTrainChild = child;
+
+    /** 杀整个进程组（先 TERM 给机会清理，2 秒后 KILL） */
+    const killTree = (signal = 'SIGTERM') => {
+      try {
+        if (child.pid) process.kill(-child.pid, signal);
+        else child.kill(signal);
+      } catch (e) {
+        try { child.kill(signal); } catch (e2) { /* ignore */ }
+      }
+    };
+    const killTreeHard = () => {
+      killTree('SIGTERM');
+      setTimeout(() => { killTree('SIGKILL'); }, 2000).unref();
+    };
+    // 暴露给外部（Worker 收到 SIGTERM 时调用），避免留下孤儿训练
+    currentKillTrain = killTreeHard;
+
     let settled = false;
+    const finish = () => { activeTrainChild = null; currentKillTrain = null; };
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      try { child.kill('SIGKILL'); } catch (e) { /* ignore */ }
+      finish();
+      killTreeHard();
       reject(new Error(`训练超时（>${Math.round(timeoutMs / 60000)} 分钟）`));
     }, timeoutMs);
 
@@ -198,11 +237,13 @@ function runPython(cfg, args, { gpuIndex, timeoutMs }) {
     child.stderr.on('data', d => { logStream.write(d); const s = String(d).trim(); if (s) log.warn(s.slice(0, 500)); });
     child.on('error', err => {
       if (settled) return;
-      settled = true; clearTimeout(timer); reject(err);
+      settled = true; clearTimeout(timer); finish();
+      try { logStream.end(); } catch (e) { /* ignore */ }
+      reject(err);
     });
     child.on('close', code => {
       if (settled) return;
-      settled = true; clearTimeout(timer);
+      settled = true; clearTimeout(timer); finish();
       logStream.end();
       if (code === 0) resolve({ logPath });
       else reject(new Error(`训练进程退出码 ${code}，详见 ${logPath}`));
@@ -309,7 +350,15 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         const basePath = path.join(outDir, 'baseline.onnx');
         if (!fs.existsSync(basePath)) {
           const buf = await tcb.downloadBuffer(meta.modelFileId);
-          fs.writeFileSync(basePath, buf);
+          // 校验 sha：截断/错误响应会让「基准模型」变成垃圾，
+          // 而门禁是拿基准做比较的，基准错了会误拒好模型（或误放差模型）
+          const gotSha = crypto.createHash('sha256').update(buf).digest('hex');
+          if (meta.modelSha256 && gotSha !== meta.modelSha256) {
+            throw new Error(`基准模型 sha 校验失败（期望 ${String(meta.modelSha256).slice(0, 12)} 实际 ${gotSha.slice(0, 12)}）`);
+          }
+          const tmp = `${basePath}.tmp-${process.pid}`;
+          fs.writeFileSync(tmp, buf);
+          fs.renameSync(tmp, basePath);
         }
         baselinePath = basePath;
         log.info(`已下载当前线上模型作基准：${meta.modelVersion}（${(fs.statSync(basePath).size / 1048576).toFixed(2)}MB）`);
@@ -327,6 +376,9 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         ...(baselinePath ? ['--baseline-model', baselinePath] : []),
         // 打分公式里 max_photo 的权重，必须与线上 meta.blendMaxCentroid 一致
         '--blend', String(Number(meta.blendMaxCentroid ?? 0.8)),
+        // 裁剪外扩边距必须与线上 meta.cropMargin 一致，否则训练/评估看到的区域
+        // 与生产提特征的区域不同，门禁指标就不代表线上表现
+        '--crop-margin', String(Number(meta.cropMargin ?? 0.10)),
         '--out', outDir,
         '--epochs', String(epochs),
         '--input-size', String(inputSize),
@@ -544,4 +596,6 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
   }
 }
 
-module.exports = { runTraining, prepareDataset, makeVersion, makeRunId, shortGitSha };
+module.exports = {
+  runTraining, prepareDataset, makeVersion, makeRunId, shortGitSha, killActiveTraining,
+};

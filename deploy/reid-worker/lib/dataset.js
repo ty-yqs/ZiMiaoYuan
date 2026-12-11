@@ -158,7 +158,9 @@ async function loadTrainingSet(cfg, opts = {}) {
     const des = await gallery.loadDesiredPhotos(cfg, { evalSplit: opts.evalSplit });
     desired = new Set(des.photos.map(p => `${p.catId}|${p.fileId}`));
   } catch (e) {
-    log.warn(`读取建库清单失败，回退到按质量筛选: ${e.message}`);
+    // 不能静默降级：训练集若不再受「建库清单」约束，训练/评估/线上三处口径立刻漂移，
+    // 而且没有任何报错，只会表现为「指标莫名变化」。宁可让训练失败。
+    throw new Error(`读取建库清单失败，无法保证训练集与线上索引一致: ${e.message}`);
   }
 
   const sel = selectRows(rows, cfg, opts.excludeFileIds, desired);

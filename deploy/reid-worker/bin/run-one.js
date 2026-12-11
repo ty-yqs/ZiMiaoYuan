@@ -110,6 +110,7 @@ async function main() {
 
   const drain = process.argv.includes('--drain');
   let done = 0;
+  let emptyStreak = 0;
   do {
     let worked = false;
     try {
@@ -119,9 +120,17 @@ async function main() {
       await printStatus();
       process.exit(1);
     }
-    if (worked) done++;
+    if (worked) { done++; emptyStreak = 0; continue; }
+    // 队列空时必须退出：早期 `do..while(done<200)` 在 runOnce 恒返回 false 时
+    // 会零延迟无限循环、反复打云数据库（且 --type 不匹配时永远空转）。
     if (!drain) break;
-  } while (done < 200);
+    emptyStreak++;
+    if (emptyStreak >= 3) {
+      mainLog.info('队列已空，结束 drain');
+      break;
+    }
+    await new Promise(r => setTimeout(r, 3000));
+  } while (done < 500);
 
   await printStatus();
   console.log(`本次执行 ${done} 个任务`);
