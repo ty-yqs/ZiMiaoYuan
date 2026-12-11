@@ -26,11 +26,18 @@ const MAX_REAPS = 5;
 
 function now() { return new Date(); }
 
-/** 取一条可执行任务（带 notBefore 退避过滤） */
-async function claimNext(workerId) {
+/**
+ * 取一条可执行任务（带 notBefore 退避过滤）
+ * @param {string} workerId
+ * @param {string[]} [types] 只认领这些类型（流水线用，避免「认领了又归还」的抖动）
+ */
+async function claimNext(workerId, types) {
   const db = tcb.getDB();
+  const _ = db.command;
+  const where = { status: 'pending' };
+  if (Array.isArray(types) && types.length) where.type = _.in(types);
   const res = await db.collection(COLLECTIONS.TASKS)
-    .where({ status: 'pending' })
+    .where(where)
     .orderBy('priority', 'desc')
     .orderBy('createTime', 'asc')
     .limit(10)

@@ -81,7 +81,7 @@ async function drain(types, label) {
 
   while (rounds < MAX_ROUNDS) {
     rounds++;
-    const task = await tasks.claimNext(`${cfg.workerId}-pipeline`);
+    const task = await tasks.claimNext(`${cfg.workerId}-pipeline`, types);
     if (!task) {
       // 没有任务可认领：可能都在退避中（backoff），稍等一下再看
       const still = await pendingCount(tasks, types);
