@@ -33,14 +33,34 @@ web-admin/dist
 *.pem
 *.key
 
-# 由 scripts/sync-ai-common.js 生成的公共库副本
+# 由 scripts/sync-ai-common.js / sync-reid-common.js 生成的公共库副本
 cloudfunctions/*/lib/
 
-# 评估用的本地数据快照（含真实档案，不进仓库）
+# 评估/训练用的本地数据快照（含真实档案与图片，不进仓库）
 .cache/
 
+# docs/ 与 scripts/ 不进仓库（含真实数据导出与本地评估产物）。
+# Re-ID 的工具脚本请放 deploy/reid/，那里会被正常跟踪。
 docs/
 scripts/
+
+deploy/reid-worker/data/
+reid-data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 训练产物（模型权重、日志、临时清单）
+deploy/reid-worker/artifacts/
+deploy/reid-worker/*.log
+*.onnx.tmp
+
+# Re-ID 运行时本地缓存
+reid-cache/
 
 miniprogram/**/*.js
 !miniprogram/utils/*.js
