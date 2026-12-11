@@ -156,7 +156,7 @@ async function main() {
     if (SKIP_TRAIN) {
       mainLog.info('--skip-train：跳过训练，仅同步数据与索引');
     } else {
-      const set = await dataset.loadTrainingSet(cfg);
+      const set = await dataset.loadTrainingSetWithEvalSplit(cfg);
       const last = await dataset.lastTrainedSignature();
       const meta = await engineMod.readMeta();
       const configKey = dataset.trainingConfigKey(cfg, meta);

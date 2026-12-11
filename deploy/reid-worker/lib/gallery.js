@@ -22,13 +22,38 @@ function key(catId, fileId) {
  * 拉取期望入库的照片清单（approved 猫的 photos ∪ avatar，按猫封顶）
  * @returns {Promise<{cats:number, photos:Array<{catId:string,fileId:string}>}>}
  */
-async function loadDesiredPhotos(cfg) {
+/**
+ * 期望进检索库的照片清单
+ *
+ * 选图规则（三部分，缺一不可）：
+ *   1. avatar —— 猫的头像，永远保留
+ *   2. **最新的 N 张** —— 猫的外貌会变（毛色/体型/有没有戴项圈），新的更有代表性
+ *   3. **固定评估集里的照片** —— 必须进库，否则算不出 query 向量、评估直接失效
+ *
+ * 第 3 点是被实测发现的坑：评估集取的是「每猫最早 1–2 张」，而第 2 点取最新，
+ * 一只猫照片多了以后，评估照片会被上限挤出库 → 52 张评估 query 里只有 39 张可算，
+ * 而且随照片增长越来越少，等于评估集在「悄悄缩水」，跨版本又不可比了。
+ * 评估集照片进库不影响评估的公正性：评估打分时会把它们从 gallery 里排除，
+ * 衡量的仍然是「没见过这张图，能否从其余照片认出」。
+ *
+ * @param {object} cfg
+ * @param {{evalSplit?: object}} [opts] 传评估集则额外保留其照片
+ */
+async function loadDesiredPhotos(cfg, opts = {}) {
   const rows = await tcb.fetchAll('cats', { status: 'approved' },
     { fields: { cat_name: true, avatar: true, photos: true } });
 
   const photos = [];
   const seen = new Set();
   const cap = Math.max(1, Number(cfg.galleryPhotosPerCat || 12));
+
+  // 评估集照片按猫索引，稍后强制加入
+  const evalByCat = new Map();
+  for (const it of (opts.evalSplit && opts.evalSplit.items) || []) {
+    if (!evalByCat.has(it.catId)) evalByCat.set(it.catId, []);
+    evalByCat.get(it.catId).push(it.fileId);
+  }
+
   for (const cat of rows) {
     // 去重后按时间倒序：avatar 永远保留，其余优先取最新的
     const uniq = [];
@@ -43,7 +68,11 @@ async function loadDesiredPhotos(cfg) {
       .map((f, i) => ({ f, i, ts: fileTs(f) }))
       .sort((a, b) => (b.ts - a.ts) || (b.i - a.i))
       .map(o => o.f);
-    const list = [cat.avatar, ...newest].filter(Boolean).slice(0, cap);
+    // 组合：avatar + 最新 N 张（占满 cap）+ 评估集照片（额外追加，不占 cap 名额）
+    const pickedNewest = [cat.avatar, ...newest].filter(Boolean).slice(0, cap);
+    const pickedSet = new Set(pickedNewest);
+    const extra = (evalByCat.get(cat._id) || []).filter(f => !pickedSet.has(f) && uniq.includes(f));
+    const list = [...pickedNewest, ...extra];
 
     for (const fileId of list) {
       const k = key(cat._id, fileId);
@@ -52,7 +81,7 @@ async function loadDesiredPhotos(cfg) {
       photos.push({ catId: cat._id, fileId });
     }
   }
-  return { cats: rows.length, photos };
+  return { cats: rows.length, photos, evalExtra: photos.filter(p => (evalByCat.get(p.catId) || []).includes(p.fileId)).length };
 }
 
 /** 拉已有清洗结果（当前 detectorVersion） */
@@ -97,7 +126,12 @@ function chunk(arr, size) {
  * @param {{full?:boolean}} opts
  */
 async function syncGallery(cfg, meta, opts = {}) {
-  const { cats, photos } = await loadDesiredPhotos(cfg);
+  // 自动加载固定评估集：保证评估照片始终在检索库里（否则评估 query 会渐渐算不出来）
+  let split = opts.evalSplit;
+  if (split === undefined) {
+    try { split = await require('./evalSplit').loadSplit(); } catch (e) { split = null; }
+  }
+  const { cats, photos } = await loadDesiredPhotos(cfg, { evalSplit: split });
   const desired = new Map();
   for (const p of photos) desired.set(key(p.catId, p.fileId), p);
 

@@ -180,8 +180,27 @@ async function lastTrainedSignature() {
   }
 }
 
+/**
+ * 统一的「训练集」入口：自动排除固定评估集
+ *
+ * 为什么必须统一：训练（trainer）排除了评估集、而每日检查（schedule）没排除，
+ * 两边算出的 dataSignature 不同 → 每日检查每天都认为「数据变了」→ **每天重训一次**。
+ * 这是实测发现的真 bug。所有需要「训练集指纹」的地方都必须调这个函数。
+ *
+ * @param {object} cfg
+ * @returns {Promise<object>} 同 loadTrainingSet，额外带 evalSplit / evalExcluded
+ */
+async function loadTrainingSetWithEvalSplit(cfg) {
+  let split = null;
+  try { split = await require('./evalSplit').loadSplit(); } catch (e) { split = null; }
+  const ex = split ? new Set(split.items.map(i => i.fileId)) : new Set();
+  const set = await loadTrainingSet(cfg, { excludeFileIds: ex });
+  return { ...set, evalSplit: split, evalExcluded: set.evalExcluded };
+}
+
 module.exports = {
   sha1,
+  loadTrainingSetWithEvalSplit,
   fileTs,
   pickNewest,
   trainingConfigKey,

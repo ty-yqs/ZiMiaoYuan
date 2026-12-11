@@ -218,8 +218,9 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
   try {
     log.info(`选用 GPU #${gpuInfo.index}（空闲 ${gpuInfo.freeMb}MB, 利用率 ${gpuInfo.util}%）`);
 
-    // 固定评估集：没有就创建（只创建一次，之后跨版本复用，保证指标可比）
-    const splitInfo = await evalSplit.ensureSplit();
+    // 固定评估集：没有就创建；已有则**只补新猫**（老猫的评估照片永不变，保证跨版本可比）
+    await evalSplit.ensureSplit();
+    const splitInfo = await evalSplit.topUpSplit();
     const split = splitInfo.split;
     if (split) {
       log.info(`固定评估集：${split.items.length} 张 / ${split.cats} 只猫  fingerprint=${String(split.fingerprint).slice(0, 12)}`

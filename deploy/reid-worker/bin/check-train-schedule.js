@@ -50,7 +50,7 @@ async function main() {
 
   console.log('================ 判定依据对照 ================');
   const meta = await engineMod.readMeta();
-  const set = await dataset.loadTrainingSet(cfg);
+  const set = await dataset.loadTrainingSetWithEvalSplit(cfg);
   const last = await dataset.lastTrainedSignature();
   const configKey = dataset.trainingConfigKey(cfg, meta);
 

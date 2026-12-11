@@ -125,7 +125,17 @@ async function maybeRunDailyTrainCheck(cfg, tasks) {
   // ===== 今天第一次检查 =====
   try {
     const meta = await readMeta();
-    const set = await dataset.loadTrainingSet(cfg);
+    // 先补新猫进评估集（老猫的不动），保证这里算的签名与 trainer 完全一致
+    try {
+      const evalSplit = require('./evalSplit');
+      await evalSplit.ensureSplit();
+      await evalSplit.topUpSplit();
+    } catch (e) {
+      log.warn(`评估集补新猫失败（不影响判定）: ${e && e.message}`);
+    }
+
+    // 必须与 trainer 同口径（含排除固定评估集），否则签名永远对不上、每天重训
+    const set = await dataset.loadTrainingSetWithEvalSplit(cfg);
     const last = await dataset.lastTrainedSignature();
 
     // 判定要同时看两件事：
