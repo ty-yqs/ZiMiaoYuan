@@ -75,6 +75,8 @@ async function main() {
   const perCat = {};
   for (const c of catIds) perCat[c] = (perCat[c] || 0) + 1;
 
+  const blend = Number(meta.blendMaxCentroid != null ? meta.blendMaxCentroid : 0.8);
+
   const rank1Hits = [];
   const rank5Hits = [];
   const apList = [];
@@ -92,13 +94,24 @@ async function main() {
     }
     if (!scored.length) continue;
 
-    // 每猫取 max
+    // 每猫：max + 质心，按线上同一公式混合
+    // （线上 score = blend*maxPhoto + (1-blend)*centroid；
+    //   LOO 里质心必须排除 query 自己，否则阈值会被自己的向量抬高）
+    const sumPerCat = new Map();
+    const cntPerCat = new Map();
     const bestPerCat = new Map();
     for (const { idx, s } of scored) {
       const c = catIds[idx];
       if (!bestPerCat.has(c) || s > bestPerCat.get(c)) bestPerCat.set(c, s);
+      sumPerCat.set(c, (sumPerCat.get(c) || 0) + s);
+      cntPerCat.set(c, (cntPerCat.get(c) || 0) + 1);
     }
-    const ranked = [...bestPerCat.entries()].sort((a, b) => b[1] - a[1]);
+    const ranked = [];
+    for (const [c, maxS] of bestPerCat) {
+      const centroidSim = sumPerCat.get(c) / (cntPerCat.get(c) || 1);
+      ranked.push([c, blend * maxS + (1 - blend) * centroidSim]);
+    }
+    ranked.sort((a, b) => b[1] - a[1]);
     const trueCat = catIds[i];
     const pos = ranked.findIndex(([c]) => c === trueCat);
 
@@ -119,6 +132,7 @@ async function main() {
   console.log(`检测器      : ${meta.detectorVersion}`);
   console.log(`向量/猫     : ${n} 条 / ${Object.keys(perCat).length} 只猫（平均 ${(n / Object.keys(perCat).length).toFixed(2)} 张/猫）`);
   console.log('');
+  console.log(`打分公式    : ${blend}×maxPhoto + ${(1 - blend).toFixed(2)}×centroid（与线上一致）`);
   console.log(`Rank-1      : ${(rank1 * 100).toFixed(1)}%`);
   console.log(`Rank-5      : ${(rank5 * 100).toFixed(1)}%`);
   console.log(`mAP         : ${(mAP * 100).toFixed(1)}%`);
