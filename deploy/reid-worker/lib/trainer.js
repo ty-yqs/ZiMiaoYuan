@@ -93,21 +93,53 @@ async function prepareDataset(cfg, meta, onProgress, opts = {}) {
   fs.mkdirSync(cfg.imagesDir, { recursive: true });
   const items = [];
   let downloaded = 0;
-  for (let i = 0; i < picked.length; i++) {
-    const r = picked[i];
-    const local = dataset.localImagePath(cfg, r.fileId);
+
+  /** 下载单张图（已存在则复用本地缓存） */
+  async function pull(fileId) {
+    const local = dataset.localImagePath(cfg, fileId);
     if (!fs.existsSync(local)) {
       try {
-        const buf = await tcb.downloadBuffer(r.fileId);
+        const buf = await tcb.downloadBuffer(fileId);
         fs.writeFileSync(local, buf);
         downloaded++;
       } catch (e) {
-        log.warn(`下载训练图失败 ${r.fileId}: ${e.message}`);
-        continue;
+        log.warn(`下载训练图失败 ${fileId}: ${e.message}`);
+        return null;
       }
     }
-    items.push({ path: local, catId: r.catId, box: r.box });
+    return local;
+  }
+
+  for (let i = 0; i < picked.length; i++) {
+    const r = picked[i];
+    const local = await pull(r.fileId);
+    if (!local) continue;
+    items.push({ path: local, catId: r.catId, box: r.box, eval: false });
     if (onProgress && i % 20 === 0) onProgress(0.05 + 0.25 * (i / picked.length));
+  }
+
+  // ===== 评估照片也必须下载，但只用它算指标、不参与梯度 =====
+  // 之前的实现把这些照片从选图阶段就排除了，导致 Python 侧「找不到任何 query」→
+  // valItems=0、mAP=0，而且门禁因为「口径不可比」被跳过，一个**没有任何验证**的模型
+  // 就这样被自动上线了。必须把 eval 照片带进 manifest（标 eval:true），由 Python 按标记切分。
+  const evalRows = [];
+  if (split) {
+    const photoRows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {},
+      { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, catCount: true } });
+    const pmap = new Map();
+    for (const r of photoRows) pmap.set(`${r.catId}|${r.fileId}`, r);
+    for (const it of split.items) {
+      const row = pmap.get(`${it.catId}|${it.fileId}`);
+      if (!row || !row.box) continue;                       // 没有框就没法裁图
+      if (Number(row.catCount || 0) > 1) continue;           // 多猫图不参与
+      evalRows.push(row);
+    }
+    for (const r of evalRows) {
+      const local = await pull(r.fileId);
+      if (!local) continue;
+      items.push({ path: local, catId: r.catId, box: r.box, eval: true });
+    }
+    log.info(`评估集照片已就绪: ${evalRows.length} 张（不参与训练，只用评估）`);
   }
 
   const datasetHash = sha1(items.map(x => `${x.catId}:${path.basename(x.path)}:${x.box.map(v => v.toFixed(3)).join(',')}`).join('|'));
@@ -337,7 +369,17 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     const gateDelta = Number(cfg.trainGateDelta || 0.05);
     let gatePassed = true;
     let gateReason = '';
-    if (!gateComparable) {
+
+    // 硬性前置：没有验证集就绝不允许上线。
+    // 实测事故：评估照片没进 manifest → valItems=0、mAP=0，门禁又因「口径不可比」跳过，
+    // 结果一个零验证的模型被自动切到线上。这里把它堵死。
+    const valCount = Number(metrics.evalCount || metrics.valItems || 0);
+    const MIN_VAL = 10;
+    if (!valCount || valCount < MIN_VAL) {
+      gatePassed = false;
+      gateReason = `验证集样本不足（${valCount} < ${MIN_VAL}），无法评估质量，不切线上`;
+      log.error(`质量门禁不通过：${gateReason}`);
+    } else if (!gateComparable) {
       gateReason = `评估口径不一致（当前 ${curEvalMode} / 上一版 ${prevEvalMode}），跳过门禁比较`;
       log.info(`质量门禁跳过：${gateReason}`);
     } else if (prevMap != null && newMap != null && newMap < prevMap - gateDelta) {

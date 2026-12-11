@@ -132,34 +132,29 @@ def split_by_eval_set(items, eval_split_path):
     两版差值 z=0.39），完全无法判断模型好坏。固定留出集后，
     所有版本的 Rank-1/3 都算在同一批照片上，指标才可比、门禁才有意义。
 
-    评估集里的照片由 Node 端保证「不在训练清单里」；
-    这里再兜一层：清单里没出现的评估照片（数据变了/被删）直接跳过并告警。
+    切分依据是 manifest 里的 `eval` 标记（Node 端下载时打的），
+    **不靠路径猜**。踩过的坑：Node 端曾把评估照片从清单里整个剔除，
+    这里按 fileId 找不到任何一条 → valItems=0、mAP=0，
+    而门禁因「口径不可比」被跳过，零验证的模型就这样自动上线了。
+    现在若一条都切不出来，直接报错终止，宁可训练失败也不上线哑模型。
     """
     with open(eval_split_path, "r", encoding="utf-8") as f:
         split = json.load(f)
 
-    by_cat = {}
-    for it in items:
-        by_cat.setdefault(it["catId"], []).append(it)
+    train_items = [it for it in items if not it.get("eval")]
+    eval_items = [it for it in items if it.get("eval")]
 
-    # 评估照片 -> 该猫在 items 里的样本（按 fileId 末段匹配 path）
-    def path_has(path, file_id):
-        tail = file_id.rsplit("/", 1)[-1]
-        return tail in path
+    expected = int(split.get("photoCount") or len(split.get("items") or []))
+    missing = max(0, expected - len(eval_items))
 
-    eval_items, used_ids = [], set()
-    missing = 0
-    for row in split.get("items", []):
-        cat_id, file_id = row.get("catId"), row.get("fileId")
-        lst = by_cat.get(cat_id) or []
-        hit = next((it for it in lst if path_has(it["path"], file_id)), None)
-        if hit is None:
-            missing += 1
-            continue
-        eval_items.append(hit)
-        used_ids.add(id(hit))
+    if not eval_items:
+        raise RuntimeError(
+            "固定评估集切分出 0 张 query（manifest 里没有 eval 标记）——"
+            "拒绝训练：没有验证集的模型不允许上线。请检查 trainer.prepareDataset 是否下载了评估照片。"
+        )
+    if missing:
+        print(f"[train] WARN 评估集缺 {missing} 张（可能无框/多猫/下载失败），指标覆盖偏小", flush=True)
 
-    train_items = [it for it in items if id(it) not in used_ids]
     return train_items, eval_items, split, missing
 
 
