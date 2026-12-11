@@ -1,0 +1,86 @@
+/**
+ * Worker 配置：读环境变量 + ~/.config/reid-worker/env
+ *
+ * 兼容两种写法：
+ *   KEY=value
+ *   KEY = value        （TCB CLI 导出的密钥就是这种）
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const DEFAULT_ENV_FILE = path.join(os.homedir(), '.config', 'reid-worker', 'env');
+
+function parseEnvText(text) {
+  const out = {};
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (key) out[key] = value;
+  }
+  return out;
+}
+
+function loadEnvFile(file = DEFAULT_ENV_FILE) {
+  if (!fs.existsSync(file)) return {};
+  return parseEnvText(fs.readFileSync(file, 'utf8'));
+}
+
+function num(v, d) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : d;
+}
+
+/**
+ * 解析配置。优先级：真实环境变量 > env 文件 > 默认值
+ */
+function loadConfig(extra = {}) {
+  const fileEnv = loadEnvFile(extra.envFile || process.env.REID_ENV_FILE || DEFAULT_ENV_FILE);
+  const merged = { ...fileEnv, ...process.env };
+
+  const dataDir = path.resolve(
+    merged.REID_DATA_DIR || path.join(os.homedir(), 'reid-data')
+  );
+
+  const cfg = {
+    env: merged.TCB_ENV || 'cloud2-d1gbjipxm9c21dd8d',
+    secretId: merged.TCB_SECRET_ID || merged.SecretId || merged.SECRET_ID || '',
+    secretKey: merged.TCB_SECRET_KEY || merged.SecretKey || merged.SECRET_KEY || '',
+
+    workerId: merged.REID_WORKER_ID || `${os.hostname()}-${process.pid}`,
+    // 'auto' = 每次训练自动挑最空闲的卡
+    gpuId: String(merged.REID_GPU_ID || 'auto'),
+    gpuMinFreeMb: num(merged.REID_GPU_MIN_FREE_MB, 8000),
+
+    pollMs: num(merged.REID_POLL_MS, 30000),
+    scanIntervalMs: num(merged.REID_SCAN_INTERVAL_MS, 300000),
+    maxTrainMinutes: num(merged.REID_MAX_TRAIN_MINUTES, 45),
+    maxPhotosPerCat: num(merged.REID_MAX_PHOTOS_PER_CAT, 20),
+    galleryPhotosPerCat: num(merged.REID_GALLERY_PHOTOS_PER_CAT, 12),
+    detectBatch: num(merged.REID_DETECT_BATCH, 25),
+    embedBatch: num(merged.REID_EMBED_BATCH, 25),
+    logLevel: String(merged.REID_LOG_LEVEL || 'info').toLowerCase(),
+
+    dataDir,
+    imagesDir: path.join(dataDir, 'images'),
+    cacheDir: path.join(dataDir, 'cache'),
+    logDir: path.join(dataDir, 'logs'),
+    lockFile: path.join(dataDir, 'gpu.lock'),
+    stateFile: path.join(dataDir, 'state.json'),
+
+    pythonBin: merged.REID_PYTHON || 'python',
+    repoRoot: path.resolve(__dirname, '../../..'),
+  };
+
+  return cfg;
+}
+
+module.exports = { loadConfig, loadEnvFile, parseEnvText, DEFAULT_ENV_FILE };

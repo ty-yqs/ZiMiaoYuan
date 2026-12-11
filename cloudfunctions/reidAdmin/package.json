@@ -1,0 +1,9 @@
+{
+  "name": "reidAdmin",
+  "version": "1.0.0",
+  "description": "拍照识猫 - 后台运维（不加载 ONNX）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

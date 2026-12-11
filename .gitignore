@@ -33,8 +33,9 @@ web-admin/dist
 *.pem
 *.key
 
-# 由 scripts/sync-ai-common.js / sync-reid-common.js 生成的公共库副本
+# 由 scripts/sync-ai-common.js / deploy/reid/scripts/sync-reid-common.js 生成的公共库副本
 cloudfunctions/*/lib/
+deploy/reid-worker/lib/reid/
 
 # 评估/训练用的本地数据快照（含真实档案与图片，不进仓库）
 .cache/

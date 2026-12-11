@@ -1,0 +1,202 @@
+/**
+ * reidIdentify 云函数 — 拍照识猫（查询侧）
+ *
+ * 入参：
+ *   { fileId, box? , allowFullImage? }  识别
+ *   { action:'feedback', queryId, action2... } 反馈（见下方）
+ *   { action:'status' }                 就绪状态（前端入口/后台自检用）
+ *   { action:'ping' }                   连通性自检
+ *
+ * 出参：{ code, message, reidCode?, data }
+ *   data.decision ∈ match | unknown | need_choice | no_cat
+ *
+ * 设计要点：
+ * - 云端只做一次检测 + 一次 Re-ID 前向，**不等 GPU**；
+ * - 检测器/模型/索引全部从云存储按 sha 取，函数包里不放模型；
+ * - 多猫不猜：返回候选框让用户点一只，第二次调用带 box。
+ */
+
+const { COLLECTIONS, LIMITS, ERROR_CODES } = require('./lib/config');
+const { success, failWith, fail, ReIdError } = require('./lib/response');
+const dbx = require('./lib/db');
+const engineLib = require('./lib/engine');
+
+/** 云存储适配器：wx-server-sdk downloadFile → Buffer */
+function makeStorage() {
+  const cloud = dbx.getCloud();
+  return {
+    async downloadFile(fileID) {
+      const res = await cloud.downloadFile({ fileID });
+      return res.fileContent;
+    },
+  };
+}
+
+/** 校验前端回传的归一化框 */
+function isValidBox(b) {
+  if (!Array.isArray(b) || b.length !== 4) return false;
+  if (!b.every(v => typeof v === 'number' && Number.isFinite(v))) return false;
+  const [x, y, w, h] = b;
+  if (x < -0.01 || y < -0.01 || w <= 0 || h <= 0) return false;
+  if (x + w > 1.01 || y + h > 1.01) return false;
+  if (w * h < LIMITS.minBoxArea) return false;
+  return true;
+}
+
+/** 反馈是轻操作，不加载模型 */
+async function handleFeedback(openid, event) {
+  const action = String(event.feedbackAction || event.act || '').trim();
+  const allowed = ['confirm', 'correct', 'reject', 'new_cat'];
+  if (!allowed.includes(action)) return fail('反馈类型不合法');
+  try {
+    await dbx.saveFeedback({
+      openid,
+      queryId: String(event.queryId || ''),
+      action,
+      chosenCatId: String(event.chosenCatId || ''),
+      rejectedCatIds: event.rejectedCatIds,
+      modelVersion: String(event.modelVersion || ''),
+      scores: event.scores,
+    });
+    return success({ ok: true });
+  } catch (err) {
+    console.warn('[reidIdentify] 反馈写入失败:', err && err.message);
+    return fail('反馈没保存成功，稍后再试');
+  }
+}
+
+exports.main = async (event = {}) => {
+  const openid = dbx.getOpenId();
+  if (!openid) return failWith(ERROR_CODES.NO_LOGIN, '请先登录');
+
+  // 反馈分支：不校验图片、不加载模型
+  if (event.action === 'feedback') return handleFeedback(openid, event);
+
+  // 就绪状态（前端入口用；后台自检也用）
+  if (event.action === 'status' || event.action === 'ping') {
+    const settings = await dbx.readSettings();
+    const ready = await dbx.isReady();
+    return success({ ready, aiOpen: settings.aiOpen, reidOpen: settings.reidOpen, engine: 'cpu' });
+  }
+
+  // 开关：aiOpen 是总闸，reidOpen 是本功能闸
+  const settings = await dbx.readSettings();
+  if (!settings.aiOpen) return failWith(ERROR_CODES.CLOSED, 'AI 功能已被管理员关闭');
+  if (!settings.reidOpen) return failWith(ERROR_CODES.CLOSED, '识猫功能暂未开放');
+
+  const fileId = String(event.fileId || '');
+  if (!fileId.startsWith('cloud://') || fileId.indexOf('/reid/queries/') < 0) {
+    return failWith(ERROR_CODES.BAD_IMAGE, '图片参数不合法');
+  }
+
+  const startedAt = Date.now();
+  let engine = null;
+
+  try {
+    // 限流放在重活之前，避免被刷爆
+    await dbx.checkRate(openid, LIMITS.dailyQueries);
+
+    engine = await engineLib.getEngine({ db: dbx.getDB(), storage: makeStorage() });
+
+    // ===== 取图 =====
+    const cloud = dbx.getCloud();
+    let buf = null;
+    try {
+      const dl = await cloud.downloadFile({ fileID: fileId });
+      buf = dl.fileContent;
+    } catch (e) {
+      return failWith(ERROR_CODES.BAD_IMAGE, '图片读取失败，请重新选一张');
+    }
+    if (!buf || !buf.length) return failWith(ERROR_CODES.BAD_IMAGE, '图片读取失败，请重新选一张');
+    if (buf.length > LIMITS.maxImageBytes) return failWith(ERROR_CODES.TOO_LARGE, '图片太大，请重新拍一张');
+    if (buf.length < LIMITS.minImageBytes) return failWith(ERROR_CODES.BAD_IMAGE, '图片太小，请重新拍一张');
+
+    let image = null;
+    try {
+      image = engineLib.decodeImage(buf);
+    } catch (e) {
+      return failWith(ERROR_CODES.BAD_IMAGE, '图片格式不支持，请用 JPG 重新拍一张');
+    }
+    if (!image.width || !image.height) return failWith(ERROR_CODES.BAD_IMAGE, '图片解析失败，请重新拍一张');
+
+    // ===== 检测 =====
+    const detections = await engine.detect(image);
+
+    if (!detections.length && !event.allowFullImage) {
+      await dbx.logQuery({
+        queryId: `q_${startedAt}_${Math.random().toString(36).slice(2, 8)}`,
+        openid, decision: 'no_cat', confidence: '', latencyMs: Date.now() - startedAt,
+        modelVersion: engine.version, detectorVersion: engine.detectorVersion,
+        catCount: 0, imageFileId: fileId,
+      });
+      return success({ decision: 'no_cat', catCount: 0, detections: [] }, '没看到猫，把猫拍全一点再试');
+    }
+
+    // ===== 选框 =====
+    let box = event.box;
+    if (box != null) {
+      if (!isValidBox(box)) return failWith(ERROR_CODES.BAD_BOX, '框选区域无效，请重新选择');
+    } else if (detections.length === 1) {
+      box = detections[0].box;
+    } else if (event.allowFullImage) {
+      box = detections.length ? detections[0].box : [0, 0, 1, 1];
+    } else {
+      // 多猫：不猜，返回框让用户点
+      const queryId = `q_${startedAt}_${Math.random().toString(36).slice(2, 8)}`;
+      await dbx.logQuery({
+        queryId, openid, decision: 'need_choice', confidence: '', latencyMs: Date.now() - startedAt,
+        modelVersion: engine.version, detectorVersion: engine.detectorVersion,
+        catCount: detections.length, imageFileId: fileId,
+      });
+      return success({
+        queryId,
+        decision: 'need_choice',
+        needChoice: true,
+        catCount: detections.length,
+        detections: detections.map(d => ({ box: d.box, score: d.score })),
+        detectorVersion: engine.detectorVersion,
+        modelVersion: engine.version,
+      }, `图里有 ${detections.length} 只猫，点一下要识别的那只`);
+    }
+
+    // ===== 裁剪 + 提特征 + 检索 =====
+    const crop = engine.crop(image, box);
+    const vec = await engine.embed(crop);
+    const ranked = engine.search(vec, LIMITS.topK);
+    const cats = await dbx.attachCats(ranked.top);
+
+    const queryId = `q_${startedAt}_${Math.random().toString(36).slice(2, 8)}`;
+    await dbx.logQuery({
+      queryId, openid, topK: cats, decision: ranked.decision, confidence: ranked.confidence,
+      latencyMs: Date.now() - startedAt, modelVersion: engine.version,
+      detectorVersion: engine.detectorVersion, catCount: detections.length, box, imageFileId: fileId,
+    });
+
+    return success({
+      queryId,
+      decision: ranked.decision,
+      confidence: ranked.confidence,
+      margin: ranked.margin,
+      modelVersion: engine.version,
+      detectorVersion: engine.detectorVersion,
+      latencyMs: Date.now() - startedAt,
+      catCount: detections.length,
+      detections: detections.map(d => ({ box: d.box, score: d.score })),
+      chosenBox: box,
+      topK: cats,
+    });
+  } catch (err) {
+    if (err instanceof ReIdError) {
+      return failWith(err.reidCode, err.publicMessage || err.message);
+    }
+    console.error('[reidIdentify] 未预期异常:', err && err.stack ? err.stack : err);
+    const msg = String((err && err.message) || '');
+    if (/timeout|timed out/i.test(msg)) {
+      return failWith(ERROR_CODES.TIMEOUT, '这次没看清，换一张试试');
+    }
+    if (/onnxruntime|Cannot find module/i.test(msg)) {
+      return failWith(ERROR_CODES.UNAVAILABLE, '识猫服务暂时不可用，请稍后再试');
+    }
+    return failWith(ERROR_CODES.UNAVAILABLE, '这次没看清，换一张试试');
+  }
+};

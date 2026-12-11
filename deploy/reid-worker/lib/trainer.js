@@ -1,0 +1,280 @@
+/**
+ * 训练调度：自动选卡 → 准备数据集 → spawn Python → 上传新模型 → 切 meta
+ *
+ * 用户要求：
+ * - 每次训练自动挑最空闲的卡
+ * - 没有能塞下训练显存的卡就自动轮巡排队（RetryLater，回队不算失败）
+ * - 只有抓到新图才占卡（由 §task 触发条件 + GPU 空闲共同决定）
+ *
+ * 依赖纪律：GPU 只在训练时占用；提特征走 ONNX CPU，不占卡。
+ */
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+
+const { COLLECTIONS, QUALITY, REVIEW } = require('./reid/config');
+const tcb = require('./tcb');
+const log = require('./log')('trainer');
+const gpu = require('./gpu');
+
+function sha1(s) { return crypto.createHash('sha1').update(s).digest('hex'); }
+
+function sha256Buf(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
+
+function shortGitSha(repoRoot) {
+  try {
+    const head = fs.readFileSync(path.join(repoRoot, '.git', 'HEAD'), 'utf8').trim();
+    if (head.startsWith('ref:')) {
+      const ref = head.slice(4).trim();
+      const refPath = path.join(repoRoot, '.git', ref);
+      if (fs.existsSync(refPath)) return fs.readFileSync(refPath, 'utf8').trim().slice(0, 7);
+    } else {
+      return head.slice(0, 7);
+    }
+  } catch (e) { /* ignore */ }
+  return 'nogit';
+}
+
+/** 版本号 v<YYYYMMDD>-<gitsha> */
+function makeVersion(repoRoot) {
+  const d = new Date();
+  const cn = new Date(d.getTime() + 8 * 3600 * 1000);
+  const stamp = `${cn.getUTCFullYear()}${String(cn.getUTCMonth() + 1).padStart(2, '0')}${String(cn.getUTCDate()).padStart(2, '0')}`;
+  return `v${stamp}-${shortGitSha(repoRoot)}`;
+}
+
+/**
+ * 准备训练集：把清洗通过的图下载到本地并写 manifest
+ * @returns {Promise<{manifestPath:string, items:number, cats:number, datasetHash:string}>}
+ */
+async function prepareDataset(cfg, meta, onProgress) {
+  const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {},
+    { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, active: true } });
+
+  const usable = rows.filter(r => {
+    if (!r.box) return false;
+    if (r.reviewStatus === REVIEW.EXCLUDED) return false;
+    return r.quality === QUALITY.OK || r.reviewStatus === REVIEW.APPROVED || r.reviewStatus === REVIEW.PROVISIONAL;
+  });
+
+  // 按猫封顶：单猫最多 N 张，避免 109 张的那只猫带偏
+  const byCat = new Map();
+  for (const r of usable) {
+    if (!byCat.has(r.catId)) byCat.set(r.catId, []);
+    byCat.get(r.catId).push(r);
+  }
+  const cap = Math.max(1, Number(cfg.maxPhotosPerCat || 20));
+  const picked = [];
+  for (const [catId, list] of byCat) {
+    // 稳定排序，保证同一份数据每次挑到同一批图（可复现）
+    list.sort((a, b) => String(a.fileId).localeCompare(String(b.fileId)));
+    for (const r of list.slice(0, cap)) picked.push(r);
+  }
+
+  fs.mkdirSync(cfg.imagesDir, { recursive: true });
+  const items = [];
+  let downloaded = 0;
+  for (let i = 0; i < picked.length; i++) {
+    const r = picked[i];
+    const local = path.join(cfg.imagesDir, `${sha1(r.fileId)}.jpg`);
+    if (!fs.existsSync(local)) {
+      try {
+        const buf = await tcb.downloadBuffer(r.fileId);
+        fs.writeFileSync(local, buf);
+        downloaded++;
+      } catch (e) {
+        log.warn(`下载训练图失败 ${r.fileId}: ${e.message}`);
+        continue;
+      }
+    }
+    items.push({ path: local, catId: r.catId, box: r.box });
+    if (onProgress && i % 20 === 0) onProgress(0.05 + 0.25 * (i / picked.length));
+  }
+
+  const datasetHash = sha1(items.map(x => `${x.catId}:${path.basename(x.path)}:${x.box.map(v => v.toFixed(3)).join(',')}`).join('|'));
+  const manifest = {
+    version: 1,
+    datasetHash,
+    createdAt: new Date().toISOString(),
+    baseModelVersion: meta.modelVersion,
+    detectorVersion: meta.detectorVersion,
+    items,
+  };
+  const manifestPath = path.join(cfg.dataDir, 'manifests', `train-${datasetHash.slice(0, 12)}.json`);
+  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+
+  log.info(`数据集就绪: ${items.length} 张 / ${byCat.size} 只猫（新下载 ${downloaded}），hash=${datasetHash.slice(0, 12)}`);
+  return { manifestPath, items: items.length, cats: byCat.size, datasetHash };
+}
+
+/** 跑 Python 训练子进程（带超时） */
+function runPython(cfg, args, { gpuIndex, timeoutMs }) {
+  const script = path.join(__dirname, '..', 'python', 'train.py');
+  const env = {
+    ...process.env,
+    CUDA_VISIBLE_DEVICES: String(gpuIndex),
+    PYTHONUNBUFFERED: '1',
+  };
+  const rel = path.relative(process.cwd(), script);
+  const logPath = path.join(cfg.logDir, `train-${Date.now()}.log`);
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  const logStream = fs.createWriteStream(logPath, { flags: 'a' });
+
+  log.info(`启动训练: gpu=${gpuIndex} script=${rel} log=${logPath}`);
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(cfg.pythonBin || 'python', [script, ...args], { env, cwd: cfg.repoRoot });
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill('SIGKILL'); } catch (e) { /* ignore */ }
+      reject(new Error(`训练超时（>${Math.round(timeoutMs / 60000)} 分钟）`));
+    }, timeoutMs);
+
+    child.stdout.on('data', d => { logStream.write(d); const s = String(d).trim(); if (s) log.info(s.slice(0, 500)); });
+    child.stderr.on('data', d => { logStream.write(d); const s = String(d).trim(); if (s) log.warn(s.slice(0, 500)); });
+    child.on('error', err => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); reject(err);
+    });
+    child.on('close', code => {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      logStream.end();
+      if (code === 0) resolve({ logPath });
+      else reject(new Error(`训练进程退出码 ${code}，详见 ${logPath}`));
+    });
+  });
+}
+
+/**
+ * 执行一次训练
+ * @returns {Promise<object>} 发布结果
+ */
+async function runTraining(cfg, meta, onProgress) {
+  const startedAt = Date.now();
+  const gpuInfo = await gpu.pickGpu(cfg.gpuMinFreeMb, cfg.gpuId);
+
+  const gotLock = await gpu.acquireLock(cfg.lockFile, cfg.maxTrainMinutes * 60 * 1000 + 5 * 60 * 1000);
+  if (!gotLock) {
+    throw new gpu.RetryLater('另一个训练任务正占用 GPU 锁', 120000);
+  }
+
+  try {
+    log.info(`选用 GPU #${gpuInfo.index}（空闲 ${gpuInfo.freeMb}MB, 利用率 ${gpuInfo.util}%）`);
+
+    const ds = await prepareDataset(cfg, meta, onProgress);
+    if (!ds.items) throw new Error('清洗后没有可训练的图（先去后台处理清洗队列）');
+    if (ds.cats < 2) throw new Error(`类别太少（${ds.cats} 只猫），无法训练度量学习模型`);
+
+    const version = makeVersion(cfg.repoRoot);
+    const outDir = path.join(cfg.dataDir, 'artifacts', version);
+    fs.mkdirSync(outDir, { recursive: true });
+
+    const epochs = Number(process.env.REID_TRAIN_EPOCHS || 40);
+    const inputSize = Number(meta.inputSize || 320);
+
+    await runPython(
+      cfg,
+      [
+        '--manifest', ds.manifestPath,
+        '--out', outDir,
+        '--epochs', String(epochs),
+        '--input-size', String(inputSize),
+        '--device', 'cuda:0',
+        '--seed', '42',
+        '--init-model', meta.modelFileId ? 'warm' : 'imagenet',
+      ],
+      { gpuIndex: gpuInfo.index, timeoutMs: cfg.maxTrainMinutes * 60 * 1000 }
+    );
+
+    const onnxPath = path.join(outDir, 'model.onnx');
+    if (!fs.existsSync(onnxPath)) throw new Error('训练完成但没有产出 model.onnx');
+    const modelBuf = fs.readFileSync(onnxPath);
+    const modelSha256 = sha256Buf(modelBuf);
+
+    const metricsPath = path.join(outDir, 'metrics.json');
+    let metrics = {};
+    if (fs.existsSync(metricsPath)) {
+      try { metrics = JSON.parse(fs.readFileSync(metricsPath, 'utf8')); } catch (e) { /* ignore */ }
+    }
+
+    const cloudPath = `reid/models/${version}/model.onnx`;
+    const { fileID } = await tcb.uploadBuffer(cloudPath, modelBuf);
+    log.info(`新模型已上传: ${version} ${(modelBuf.length / 1024 / 1024).toFixed(2)}MB sha=${modelSha256.slice(0, 12)}`);
+
+    const now = new Date();
+
+    // 记录候选版本（不直接切换；等索引重建 + 评估后由 build_index 写 pack 时激活）
+    await tcb.coll(COLLECTIONS.MODELS).add({
+      data: {
+        kind: 'reid',
+        version,
+        fileId: fileID,
+        sha256: modelSha256,
+        dim: Number(meta.dim || 512),
+        inputSize,
+        mean: meta.mean,
+        std: meta.std,
+        metrics,
+        status: 'candidate',
+        trainRunId: `run-${Date.now()}`,
+        datasetHash: ds.datasetHash,
+        createTime: now,
+        updateTime: now,
+      },
+    });
+
+    // 切 meta 到新模型：pack 先清空，等全库重提特征后由 build_index 发布
+    const nextMeta = {
+      ...meta,
+      _id: 'active',
+      modelVersion: version,
+      modelFileId: fileID,
+      modelSha256,
+      dim: Number(meta.dim || 512),
+      inputSize,
+      metrics,
+      packFileId: '',
+      packSha256: '',
+      catCount: 0,
+      photoCount: 0,
+      updatedAt: now,
+    };
+    await tcb.coll(COLLECTIONS.META).doc('active').set({ data: nextMeta });
+
+    // 记录训练 run
+    try {
+      await tcb.coll(COLLECTIONS.TRAIN_RUNS).add({
+        data: {
+          runId: `run-${startedAt}`,
+          version,
+          datasetHash: ds.datasetHash,
+          items: ds.items,
+          cats: ds.cats,
+          config: { epochs, inputSize },
+          metrics,
+          gpu: { index: gpuInfo.index, freeMb: gpuInfo.freeMb, util: gpuInfo.util },
+          durationMs: Date.now() - startedAt,
+          status: 'done',
+          createTime: now,
+        },
+      });
+    } catch (e) { log.warn(`写 train_runs 失败: ${e.message}`); }
+
+    await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').set({
+      data: { lastTrainAt: now, lastTrainVersion: version, updateTime: now },
+    }).catch(() => {});
+
+    log.info(`训练完成: ${version}，接下来会自动重提全库特征并重建索引`);
+    return { version, modelFileId: fileID, modelSha256, metrics, datasetHash: ds.datasetHash, gpu: gpuInfo.index, durationMs: Date.now() - startedAt };
+  } finally {
+    gpu.releaseLock(cfg.lockFile);
+  }
+}
+
+module.exports = { runTraining, prepareDataset, makeVersion, shortGitSha };

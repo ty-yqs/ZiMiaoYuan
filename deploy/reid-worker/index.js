@@ -1,0 +1,282 @@
+#!/usr/bin/env node
+/**
+ * reid-worker — 校内 Worker 主进程
+ *
+ * 职责（全部出站，云端永不反连）：
+ *   1. 每 REID_POLL_MS 轮询 reid_tasks，原子认领并执行
+ *   2. 空闲时做图库全量 diff（每 REID_SCAN_INTERVAL_MS 或 dirty 信号）
+ *   3. 检测裁猫 / ONNX CPU 提特征 / 建索引发布
+ *   4. 训练任务：自动挑最空闲 GPU，显存不够就回队轮巡
+ *
+ * 设计纪律：
+ *   - GPU 只在训练时占用；提特征走 CPU
+ *   - 任务可重入、可重试、幂等；租约过期可被回收
+ *   - Worker 离线时云端仍可用（读最后一次发布的索引）
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const { loadConfig } = require('./lib/env');
+const log = require('./lib/log');
+const tcb = require('./lib/tcb');
+const tasks = require('./lib/tasks');
+const gallery = require('./lib/gallery');
+const pipeline = require('./lib/pipeline');
+const indexer = require('./lib/indexer');
+const trainer = require('./lib/trainer');
+const engineMod = require('./lib/engine');
+const health = require('./lib/health');
+const { RetryLater } = require('./lib/gpu');
+const { COLLECTIONS, QUALITY } = require('./lib/reid/config');
+
+const cfg = loadConfig();
+log.setLevel(cfg.logLevel);
+const mainLog = log.create('worker');
+
+let running = true;
+let lastScanAt = 0;
+let lastHeartbeatAt = 0;
+let currentTask = null;
+
+function ensureDirs() {
+  for (const d of [cfg.dataDir, cfg.imagesDir, cfg.cacheDir, cfg.logDir,
+    path.join(cfg.dataDir, 'manifests'), path.join(cfg.dataDir, 'artifacts')]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+/** 读 settings：aiOpen 关闭时暂停消费 */
+async function isAiOpen() {
+  try {
+    const res = await tcb.coll('settings').doc('global').get();
+    return !(res && res.data && res.data.aiOpen === false);
+  } catch (e) {
+    return true;
+  }
+}
+
+/** 图库同步节流：dirtyAt 优先，其次时间间隔 */
+async function shouldScan() {
+  const now = Date.now();
+  try {
+    const res = await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').get();
+    const st = (res && res.data) || {};
+    const lastScan = st.lastScanAt ? new Date(st.lastScanAt).getTime() : 0;
+    const dirtyAt = st.dirtyAt ? new Date(st.dirtyAt).getTime() : 0;
+    if (dirtyAt > lastScan) return true;
+  } catch (e) { /* 没有 state 文档 */ }
+  return now - lastScanAt > cfg.scanIntervalMs;
+}
+
+async function doScan(meta) {
+  try {
+    const stats = await gallery.syncGallery(cfg, meta, { full: false });
+    lastScanAt = Date.now();
+    await tcb.coll(COLLECTIONS.SYNC_STATE).doc('state').set({
+      data: {
+        lastScanAt: new Date(lastScanAt),
+        photoCount: stats.desiredPhotos,
+        catCount: stats.cats,
+        updateTime: new Date(),
+      },
+    }).catch(() => {});
+    return stats;
+  } catch (err) {
+    mainLog.error(`图库同步失败: ${err.message}`);
+    return null;
+  }
+}
+
+/** 清理过期查询日志（云数据库没有自动 TTL） */
+async function cleanupQueries() {
+  const db = tcb.getDB();
+  const _ = db.command;
+  let deleted = 0;
+  for (let i = 0; i < 20; i++) {
+    const res = await db.collection(COLLECTIONS.QUERIES)
+      .where({ expireAt: _.lt(new Date()) }).limit(100).get();
+    const rows = res.data || [];
+    if (!rows.length) break;
+    for (const r of rows) {
+      try {
+        await db.collection(COLLECTIONS.QUERIES).doc(r._id).remove();
+        deleted++;
+      } catch (e) { /* ignore */ }
+    }
+    if (rows.length < 100) break;
+  }
+  return { deleted };
+}
+
+/** 执行一个任务 */
+async function runTask(task) {
+  const metaInfo = await engineMod.getEngine(cfg);
+  const meta = metaInfo.meta;
+  if (!meta) throw new RetryLater('reid_index_meta 还没有模型信息，先上传模型', 120000);
+
+  const progress = (p) => tasks.reportProgress(task, p * 100).catch(() => {});
+
+  switch (task.type) {
+    case 'detect_photos': {
+      const items = (task.payload && task.payload.items) || await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
+      if (!items.length) return { skipped: true, reason: '没有待检测照片' };
+      const engine = metaInfo.engine;
+      const res = await pipeline.detectPhotos(cfg, meta, items, engine, progress);
+
+      // 有新 OK 图 → 排索引重建；有新图 → 继续排下一批
+      await tasks.enqueue({ type: 'build_index', payload: { reason: 'detect' }, dedupe: true });
+      if (res.ok > 0) {
+        const next = await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
+        if (next.length) await tasks.enqueue({ type: 'detect_photos', payload: { items: next } });
+      }
+      return res;
+    }
+
+    case 'embed_photos': {
+      const items = (task.payload && task.payload.items) || await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
+      if (!items.length) return { skipped: true, reason: '没有待提特征照片' };
+      const engine = metaInfo.engine;
+      const res = await pipeline.embedPhotos(cfg, meta, items, engine, progress);
+      if (res.added > 0) {
+        await tasks.enqueue({ type: 'build_index', payload: { reason: 'embed' }, dedupe: true });
+        // 继续下一批
+        const next = await gallery.nextEmbedBatch(cfg, meta, cfg.embedBatch);
+        if (next.length) {
+          await tasks.enqueue({
+            type: 'embed_photos',
+            payload: { items: next.map(x => ({ catId: x.catId, fileId: x.fileId, box: x.box })) },
+          });
+        }
+      }
+      return res;
+    }
+
+    case 'build_index': {
+      // 还有待处理的图就先不建索引，避免发布不完整索引
+      const metaFresh = await engineMod.readMeta();
+      const res = await indexer.buildAndPublish(cfg, metaFresh || meta);
+      return res;
+    }
+
+    case 'train': {
+      const res = await trainer.runTraining(cfg, meta, progress);
+      // 新模型切换后，全库重提特征；下一轮 scan 会自动发现缺失并排队
+      await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain' }, dedupe: true });
+      return res;
+    }
+
+    case 'cleanup': {
+      const res = await cleanupQueries();
+      return res;
+    }
+
+    default:
+      throw new Error(`未知任务类型: ${task.type}`);
+  }
+}
+
+/** 单次 tick */
+async function tick() {
+  await tasks.reapExpired(cfg.workerId);
+
+  const queue = await tasks.queueDepth().catch(() => ({ pending: 0, running: 0 }));
+  if (Date.now() - lastHeartbeatAt > 20000) {
+    lastHeartbeatAt = Date.now();
+    await health.heartbeat(cfg, { meta: await engineMod.readMeta(), queue, status: 'ok' });
+  }
+
+  if (!(await isAiOpen())) {
+    mainLog.debug('AI 总开关关闭，暂停消费');
+    return;
+  }
+
+  const task = await tasks.claimNext(cfg.workerId);
+  if (!task) {
+    const metaInfo = await engineMod.getEngine(cfg).catch(() => ({ meta: null }));
+    if (metaInfo.meta && await shouldScan()) {
+      await doScan(metaInfo.meta);
+    }
+    return;
+  }
+
+  currentTask = task;
+  mainLog.info(`认领任务 ${task.type} ${task._id} (attempts=${task.attempts || 0})`);
+
+  const hbTimer = setInterval(() => {
+    tasks.heartbeat(task).then(ok => {
+      if (!ok) mainLog.warn(`租约已失效: ${task._id}`);
+    }).catch(() => {});
+  }, 15000);
+
+  try {
+    const result = await runTask(task);
+    await tasks.complete(task, result);
+    mainLog.info(`任务完成 ${task.type} ${task._id}: ${JSON.stringify(result).slice(0, 300)}`);
+  } catch (err) {
+    if (err instanceof RetryLater || err.retryLater) {
+      await tasks.fail(task, err);
+    } else {
+      await tasks.fail(task, err);
+    }
+  } finally {
+    clearInterval(hbTimer);
+    currentTask = null;
+  }
+}
+
+function shutdown(signal) {
+  mainLog.warn(`收到 ${signal}，准备退出`);
+  running = false;
+}
+
+async function main() {
+  ensureDirs();
+  if (!cfg.secretId || !cfg.secretKey) {
+    mainLog.error('缺少 TCB 凭证。请在 ~/.config/reid-worker/env 里配置 SecretId/SecretKey');
+    process.exit(2);
+  }
+  tcb.init(cfg);
+
+  mainLog.info(`启动 worker=${cfg.workerId} env=${cfg.env} dataDir=${cfg.dataDir}`);
+  try {
+    const gpus = await health.gpuSummary();
+    mainLog.info(`GPU: ${gpus.map(g => `#${g.index} ${g.freeMb}MB/${g.util}%`).join(', ') || '不可见'}`);
+  } catch (e) { /* ignore */ }
+
+  const meta = await engineMod.readMeta();
+  if (!meta) {
+    mainLog.warn('reid_index_meta 还没有模型信息；请先执行 deploy/reid/scripts/bootstrap-artifacts.js 上传模型');
+  } else {
+    mainLog.info(`当前模型: ${meta.modelVersion} / 检测器 ${meta.detectorVersion} / pack=${meta.packFileId ? '已发布' : '待构建'}`);
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+  while (running) {
+    try {
+      await tick();
+    } catch (err) {
+      mainLog.error(`tick 异常: ${err && err.stack ? err.stack : err}`);
+    }
+    if (!running) break;
+    // 30s ± 5s 抖动，避免多实例同频
+    await sleep(cfg.pollMs + Math.floor(Math.random() * 5000));
+  }
+
+  const queue = await tasks.queueDepth().catch(() => ({ pending: 0, running: 0 }));
+  await health.heartbeat(cfg, { meta: await engineMod.readMeta(), queue, status: 'stopped' });
+  mainLog.info('已退出');
+  process.exit(0);
+}
+
+main().catch(err => {
+  // eslint-disable-next-line no-console
+  console.error('[worker] 启动失败:', err && err.stack ? err.stack : err);
+  process.exit(1);
+});

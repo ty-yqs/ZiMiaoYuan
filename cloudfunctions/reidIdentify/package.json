@@ -1,0 +1,11 @@
+{
+  "name": "reidIdentify",
+  "version": "1.0.0",
+  "description": "拍照识猫 - 查询侧（检测 + Re-ID 前向 + Top-K）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3",
+    "onnxruntime-node": "1.20.1",
+    "jpeg-js": "^0.4.4"
+  }
+}

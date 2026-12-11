@@ -1,0 +1,8 @@
+# 训练/导出用（推理不走 Python，走 Node + ONNX）
+# torch / torchvision 不写在这里：按驱动 CUDA 版本单独安装，避免先装 CPU 版再覆盖
+#   pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu121
+onnx==1.17.0
+onnxruntime==1.20.1
+pillow>=10.0
+numpy<2
+tqdm

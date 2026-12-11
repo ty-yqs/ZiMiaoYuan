@@ -1,0 +1,19 @@
+{
+  "name": "reid-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "拍照识猫 - 校内 Worker（轮询任务 / 检测裁猫 / 提特征 / 建索引 / 训练调度）",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "doctor": "node doctor.js"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.2",
+    "jpeg-js": "^0.4.4",
+    "onnxruntime-node": "1.20.1"
+  }
+}
