@@ -1,0 +1,43 @@
+# reid-worker 的 Docker 部署（备用路径，当前环境未启用，原因见 README §3.1）
+#
+# 用法：
+#   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose up -d
+#   docker compose logs -f --tail=100
+#
+# 前提：已安装 NVIDIA Container Toolkit（需要 sudo），能跑通
+#   docker run --rm --gpus all nvidia/cuda:12.1.0-base-ubuntu22.04 nvidia-smi
+
+services:
+  reid-worker:
+    build: .
+    image: reid-worker:20261211
+    container_name: reid-worker
+    restart: unless-stopped
+    # 以宿主 UID 运行，避免 /data 里出现 root 拥有的文件
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - ${HOME}/.config/reid-worker/env
+    environment:
+      REID_DATA_DIR: /data
+      HOME: /data/home
+      TORCH_HOME: /data/cache/torch
+      NVIDIA_VISIBLE_DEVICES: "0"
+      CUDA_VISIBLE_DEVICES: "0"
+    volumes:
+      - ${HOME}/reid-data:/data
+      - ${HOME}/.config/reid-worker:/config:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"

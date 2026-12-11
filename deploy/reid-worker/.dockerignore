@@ -1,0 +1,7 @@
+data
+node_modules
+lib/reid
+artifacts
+*.log
+*.tmp.js
+.git

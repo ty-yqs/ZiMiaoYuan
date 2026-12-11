@@ -41,7 +41,7 @@
 | `cloudfunctions/common/reid/` | **唯一真源**：预处理、检测后处理、打分、引擎、DB/鉴权 |
 | `cloudfunctions/reidIdentify/` | 查询云函数（`lib/` 是同步生成的副本） |
 | `cloudfunctions/reidAdmin/` | 后台运维云函数（不加载 ONNX） |
-| `deploy/reid-worker/` | 校内 Worker（Node） |
+| `deploy/reid-worker/` | 校内 Worker（Node）+ Dockerfile/compose（备用路径） |
 | `deploy/reid-worker/python/` | 训练 / 导出 / 预处理（PyTorch） |
 | `deploy/reid/scripts/` | 同步、打包、bootstrap、评估、冒烟测试 |
 | `deploy/reid-worker/bin/` | 运维命令（status / run-one / repair-meta / debug-detect …） |
@@ -53,9 +53,22 @@
 
 ## 3. 一次性部署
 
-### 3.1 环境
+### 3.1 环境与「为什么当前不是 Docker」
 
-- 服务器：Ubuntu，**无 sudo**，可用 Docker / 用户态直跑，能出站访问腾讯云与公网。
+**设计上 Docker 优先**（`deploy/reid-worker/Dockerfile` + `docker-compose.yml` 都已备好），
+但**当前这台机器实际跑的是用户态直跑**，原因只有两个，都是环境限制：
+
+1. **Docker Hub 不可达**：`registry-1.docker.io` 连接超时（只有 daocloud 镜像源，且认证失败），
+   拉不到 `nvidia/cuda` 基础镜像；
+2. **没装 NVIDIA Container Toolkit**：`docker run --gpus all ... nvidia-smi` 会报
+   `could not select device driver`，而安装它需要 sudo（本机没有）。
+
+所以改成用户态：Node 直接用系统的 v24，Python 用 conda 环境 `reid`，
+PyTorch 的 CUDA wheel 自带 CUDA/cuDNN，只依赖宿主驱动——**同一份代码、同一套依赖，不需要 root**。
+等哪天 Docker Hub 可达 / 管理员装好 nvidia-container-toolkit，用 `docker compose up -d` 即可平滑迁过去，
+`run.sh` 与容器内的启动命令完全等价。
+
+- 服务器：Ubuntu 24.04，**无 sudo**，能出站访问腾讯云 / PyPI / PyTorch 源；Docker Hub 不可达。
 - Node ≥ 18（实测 v24.22.2）；Python 3.10（conda 环境 `reid`）。
 - 4×4090，训练时**自动挑最空闲的一张**，没有足够显存就回队轮巡。
 
@@ -164,6 +177,9 @@ node bin/run-one.js --enqueue train      # 入队
 node bin/run-one.js --type train         # 立即执行（或等 Worker 自己认领）
 ```
 
+- **进程管理**：`./run.sh start|stop|restart|status|logs`，用 pidfile 而不是 pkill
+  （这台机器上还有 vscode-server / openclaw 等一堆 node 进程，按名字杀会误伤）。
+  已加用户级 `crontab @reboot` 开机自启。
 - **GPU 自动选卡**：每次训练前实时查 `nvidia-smi`，挑「空闲显存够 + 利用率最低」的一张；
   一张都不够就抛出 `RetryLater`，任务回队、不增加失败次数、60 秒后重试（轮巡排队）。
 - **同数据集不重复训练**：`datasetHash + 超参` 相同直接复用已有版本；要强制重训加 `force=true`。
