@@ -32,6 +32,23 @@ const COLLECTION = 'reid_eval_split';
 const PER_CAT_MIN = 1;
 const PER_CAT_MAX = 2;
 
+/**
+ * 选样策略：按 sha1(catId|fileId) 排序取前 k 张
+ *
+ * 为什么不用「按时间取最早 N 张」：实测发现这样选出来的评估照片系统性偏难——
+ * 中位拍摄日期比训练集早 3 周、猫在画面里的框面积明显更小（0.113 vs 0.130），
+ * 也就是「早期、远、画面小」的样本。用它算出的指标（Rank-1 21%）会**低估**线上真实表现，
+ * 而且随着时间推移越来越不具代表性。
+ *
+ * 用哈希排序的好处：① 对照片新旧/质量完全随机，具有代表性；② 完全确定，
+ * 同一批数据永远选出同一批照片，跨版本可比；③ 不依赖随机数种子，加新图也不会打乱老猫的选择。
+ */
+function pickByHash(list, k) {
+  return [...list]
+    .sort((a, b) => sha1(`${a.catId}|${a.fileId}`).localeCompare(sha1(`${b.catId}|${b.fileId}`)))
+    .slice(0, k);
+}
+
 function sha1(s) { return crypto.createHash('sha1').update(s).digest('hex'); }
 
 /** 确保集合存在（首次运行自动建；已存在则忽略） */
@@ -89,16 +106,11 @@ async function ensureSplit({ force = false } = {}) {
   for (const [catId, list] of byCat) {
     // 至少留 2 张才能「1 张评估 + 1 张训练」
     if (list.length < 2) continue;
-    list.sort((a, b) => {
-      const ta = Number((String(a.fileId).match(/(\d{10,13})/) || [])[1] || 0);
-      const tb = Number((String(b.fileId).match(/(\d{10,13})/) || [])[1] || 0);
-      return ta - tb;
-    });
     const k = Math.min(PER_CAT_MAX, Math.max(PER_CAT_MIN, Math.floor(list.length * 0.2)));
     // 不能把整只猫都抽走：至少给它留 1 张
     const take = Math.min(k, list.length - 1);
     if (take <= 0) continue;
-    picks[catId] = list.slice(0, take).map(r => r.fileId);
+    picks[catId] = pickByHash(list, take).map(r => r.fileId);
     for (const f of picks[catId]) items.push({ catId, fileId: f });
   }
 
@@ -111,7 +123,7 @@ async function ensureSplit({ force = false } = {}) {
     _id: SPLIT_ID,
     version: 1,
     createdAt: new Date(),
-    strategy: `每猫按时间取最早 1–2 张，永不进训练/检索库`,
+    strategy: 'per-cat 1-2 photos chosen by sha1(catId|fileId) order (representative & deterministic); never used in training',
     items,
     byCat: picks,
     cats: Object.keys(picks).length,
@@ -167,11 +179,11 @@ async function topUpSplit() {
   for (const [catId, list] of byCat) {
     if (already.has(catId)) continue;
     if (list.length < 2) continue;
-    list.sort((a, b) => String(a.fileId).localeCompare(String(b.fileId)));
     const take = Math.min(PER_CAT_MAX, Math.max(PER_CAT_MIN, Math.floor(list.length * 0.2)), list.length - 1);
     if (take <= 0) continue;
-    for (const r of list.slice(0, take)) added.push({ catId, fileId: r.fileId });
-    existed.byCat[catId] = list.slice(0, take).map(r => r.fileId);
+    const chosen = pickByHash(list, take);
+    for (const r of chosen) added.push({ catId, fileId: r.fileId });
+    existed.byCat[catId] = chosen.map(r => r.fileId);
   }
 
   if (!added.length) return { split: existed, created: false, added: 0 };
@@ -198,6 +210,7 @@ function writeLocal(cfg, split) {
 
 module.exports = {
   SPLIT_ID,
+  pickByHash,
   COLLECTION,
   ensureCollection,
   loadSplit,
