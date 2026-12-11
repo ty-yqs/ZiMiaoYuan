@@ -24,8 +24,10 @@ class GeM(nn.Module):
 
     def forward(self, x):
         # x: [B, C, H, W]
+        # 用 adaptive_avg_pool2d 而不是 avg_pool2d(x.size())：
+        # 后者在动态 batch/尺寸导出 ONNX 时会把 size 变成符号值，torch.jit 追踪直接报错
         x = x.clamp(min=self.eps).pow(self.p)
-        x = F.avg_pool2d(x, (x.size(-2), x.size(-1)))
+        x = F.adaptive_avg_pool2d(x, 1)
         return x.pow(1.0 / self.p).flatten(1)
 
 
