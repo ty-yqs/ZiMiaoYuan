@@ -7,7 +7,7 @@
 
 产出：
   <out>/model.onnx     推理模型（已 L2 归一化输出）
-  <out>/metrics.json   Rank-1 / Rank-5 / mAP / 数据统计
+  <out>/metrics.json   Rank-1 / Rank-3 / mAP / 数据统计
   <out>/ckpt.pth       训练权重（便于复现/续训）
 
 设计取舍：
