@@ -178,7 +178,6 @@ Page({
     if (res.code !== 0) {
       const code = (res as any).reidCode || '';
       const map: Record<string, string> = {
-        RATE_LIMITED: '今天识别次数用完啦，明天再来',
         REID_CLOSED: '识猫功能暂未开放',
         REID_NOT_READY: '识猫功能正在准备中',
         BAD_IMAGE: '这张图读不了，换一张试试',

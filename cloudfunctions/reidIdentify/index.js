@@ -124,9 +124,8 @@ exports.main = async (event = {}) => {
   let engine = null;
 
   try {
-    // 限流放在重活之前，避免被刷爆；管理员预览不占配额
-    if (!admin) await dbx.checkRate(openid, LIMITS.dailyQueries);
-
+    // 不做次数限制：识猫跑在云函数 CPU 上、边际成本≈0，限额只会误伤正常用户。
+    // 防滥用靠「必须登录」+ 后台可随时关 reidOpen 两道闸。
     engine = await engineLib.getEngine({ db: dbx.getDB(), storage: makeStorage() });
 
     // ===== 取图 =====

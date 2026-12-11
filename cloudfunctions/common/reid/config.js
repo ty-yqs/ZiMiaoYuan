@@ -19,7 +19,8 @@ const COLLECTIONS = {
   FEEDBACK: 'reid_feedback',
   WORKERS: 'reid_workers',
   SYNC_STATE: 'reid_sync_state',
-  USAGE: 'reid_usage',
+  // 历史遗留：reid_usage 曾用于「每人每天 30 次」限流，限额已取消。
+  // 集合保留不删（里面是历史计数，删了对账没意义也没收益），但代码不再读写。
   TRAIN_RUNS: 'reid_train_runs',
 };
 
@@ -50,16 +51,20 @@ const DEFAULTS = {
   tauHigh: 0.72,
 };
 
-/** 硬限制 */
+/**
+ * 硬限制
+ *
+ * 注意：这里**没有**「每人每天识别次数」了。
+ * 识猫跑在云函数 CPU 上、边际成本≈0，限额只会拦住正常用户而挡不住真要刷的人；
+ * 滥用防护改由「必须登录 + 全局 AI 开关可随时关闭」承担。
+ */
 const LIMITS = {
-  dailyQueries: 30,                    // 每人每天识别次数
   maxImageBytes: 2 * 1024 * 1024,      // 查询图 ≤ 2MB
   minImageBytes: 1024,                 // 太小多半是坏图
   maxDetections: 5,                    // 单图最多返回几个框
   minBoxArea: 0.05,                    // 框面积 < 5% 视为「猫太小」
   topK: 3,
   queryTtlMs: 7 * 24 * 3600 * 1000,    // 查询日志 7 天 TTL
-  usageTtlDays: 2,
 };
 
 /** 业务错误码（前端据此给话术，不暴露堆栈） */
@@ -67,7 +72,6 @@ const ERROR_CODES = {
   NOT_READY: 'REID_NOT_READY',
   CLOSED: 'REID_CLOSED',
   NO_LOGIN: 'NO_LOGIN',
-  RATE_LIMITED: 'RATE_LIMITED',
   BAD_IMAGE: 'BAD_IMAGE',
   TOO_LARGE: 'TOO_LARGE',
   NO_CAT: 'NO_CAT',

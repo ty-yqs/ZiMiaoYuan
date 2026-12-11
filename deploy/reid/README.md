@@ -281,6 +281,7 @@ node bin/switch-detector.js --rollback-to d-yoloxnano-v1
 
 | 项 | 数值 |
 |---|---|
+| 每日次数限制 | **无**（曾为 30 次/人/天，已取消；防滥用靠必须登录 + `reidOpen` 开关） |
 | 云函数内存配置 | **1024MB**（`tcb config update fn reidIdentify --memory 1024 --timeout 20`） |
 | 实测峰值内存 | 160–168MB（512MB 其实够用；给 1024MB 主要是买 CPU 配额，推理更快） |
 | 暖态延迟 | 函数内 700–1000ms（换 YOLOv8n 前是 1200–2100ms） |

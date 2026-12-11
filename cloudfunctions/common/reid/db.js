@@ -103,39 +103,6 @@ function dayKey(now = new Date()) {
   return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-/**
- * 每日次数限流（原子 inc，首次 add）
- * @param {string} openid
- * @param {number} limit
- */
-async function checkRate(openid, limit = LIMITS.dailyQueries) {
-  if (!openid) throw new ReIdError('请先登录', ERROR_CODES.NO_LOGIN);
-  const db = getDB();
-  const _ = db.command;
-  const id = `${openid}_${dayKey()}`;
-  try {
-    const res = await db.collection(COLLECTIONS.USAGE).doc(id).update({ data: { count: _.inc(1), updateTime: new Date() } });
-    const updated = res && res.stats ? res.stats.updated : 0;
-    if (!updated) {
-      await db.collection(COLLECTIONS.USAGE).add({
-        data: { _id: id, _openid: openid, count: 1, day: dayKey(), createTime: new Date(), updateTime: new Date() },
-      });
-      return { count: 1, limit, remaining: limit - 1 };
-    }
-    const got = await db.collection(COLLECTIONS.USAGE).doc(id).get();
-    const count = Number((got.data && got.data.count) || 1);
-    if (count > limit) {
-      throw new ReIdError(`今天已经识别 ${limit} 次啦，明天再来`, ERROR_CODES.RATE_LIMITED);
-    }
-    return { count, limit, remaining: Math.max(0, limit - count) };
-  } catch (err) {
-    if (err instanceof ReIdError) throw err;
-    // 限流集合异常不阻塞主流程
-    console.warn('[reid/db] 限流统计失败:', err && err.message);
-    return { count: 0, limit, remaining: limit };
-  }
-}
-
 /** 写查询日志（失败不影响返回） */
 async function logQuery(rec = {}) {
   try {
@@ -232,7 +199,6 @@ module.exports = {
   readSettings,
   isReady,
   requireAdmin,
-  checkRate,
   logQuery,
   saveFeedback,
   attachCats,
