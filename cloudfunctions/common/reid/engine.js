@@ -36,7 +36,9 @@ async function readMeta(db, { force = false } = {}) {
   try {
     const res = await db.collection(COLLECTIONS.META).doc(META_ID).get();
     const meta = res && res.data;
-    if (!meta || !meta.modelFileId || !meta.packFileId) {
+    // 注意：packFileId 允许为空（首次 bootstrap 后、Worker 建索引前），
+    // 只要模型和检测器就位就能跑检测/提特征；search 会单独校验 pack。
+    if (!meta || !meta.modelFileId || !meta.detectorFileId) {
       metaCache = { at: now, meta: null };
       return null;
     }
