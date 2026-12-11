@@ -1,20 +1,24 @@
 /**
- * CloudBase 访问层（Worker 侧）：@cloudbase/node-sdk + CAM 子用户密钥
+ * CloudBase 访问层（Worker 侧）：@cloudbase/node-sdk v4 + CAM 子用户密钥
  *
- * 注意一个坑：**node-sdk v4 的写接口是平铺对象**，
- *   coll.add({ v: 1 })        / doc(id).set({ v: 1 })      / query.update({ u: 1 })
- * 而云函数用的 wx-server-sdk 是 `{ data: ... }` 包装：
- *   coll.add({ data: { v: 1 } })
- * 两套写法混用会把整个 {data:...} 当文档字段存进去（实测踩到）。
+ * 为什么需要这一层：v4 的 `@cloudbase/node-sdk` 与云函数里的 `wx-server-sdk`
+ * 有 **4 处不兼容**，直接混用会写脏数据或读不到（都实测踩过）：
  *
- * 为了 Worker 侧调用风格与云端一致（便于共享代码/心智），这里加一层 Proxy 适配：
- * 写方法自动把 `{ data: X }` 解包成 X；读方法原样透传。
+ *   行为            wx-server-sdk（云函数）        node-sdk v4（Worker）
+ *   ---------------- ----------------------------- ---------------------------
+ *   写操作参数       { data: {...} }               平铺 {...}
+ *   doc().set 带 _id  允许                        报「不能更新_id的值」
+ *   add 返回值       { _id }                       { id, requestId }
+ *   doc().get()      { data: {...} }               { data: [ {...} ] }（数组！）
+ *
+ * 这里显式实现一层 wx 风格的兼容 API（不用 Proxy，避免破坏 SDK 内部调用），
+ * 保证 Worker 与云函数可以共用同一套调用写法与同一份推理代码。
  */
 
 const tcb = require('@cloudbase/node-sdk');
 
 let app = null;
-let db = null;
+let rawDb = null;
 
 function init(cfg) {
   if (app) return app;
@@ -27,7 +31,7 @@ function init(cfg) {
     secretKey: cfg.secretKey,
     timeout: 30000,
   });
-  db = app.database();
+  rawDb = app.database();
   return app;
 }
 
@@ -36,45 +40,111 @@ function getApp() {
   throw new Error('CloudBase 尚未初始化，请先调用 init(cfg)');
 }
 
-function getDB() {
-  if (db) return db;
+function getRawDB() {
+  if (rawDb) return rawDb;
   throw new Error('CloudBase 尚未初始化，请先调用 init(cfg)');
 }
 
-function unwrapArgs(args) {
-  return args.map((arg) => {
-    if (arg && typeof arg === 'object' && !Array.isArray(arg)) {
-      const keys = Object.keys(arg);
-      if (keys.length === 1 && keys[0] === 'data') return arg.data;
-    }
-    return arg;
-  });
+/** 只有「恰好一个 data 键」的对象才解包，避免误伤正常字段名为 data 的文档 */
+function unwrapArg(arg) {
+  if (arg && typeof arg === 'object' && !Array.isArray(arg)) {
+    const keys = Object.keys(arg);
+    if (keys.length === 1 && keys[0] === 'data') return arg.data;
+  }
+  return arg;
 }
 
-const WRITE_METHODS = new Set(['add', 'set', 'update']);
-const CHAIN_METHODS = new Set(['doc', 'where', 'limit', 'skip', 'orderBy', 'field']);
+/** 剥离 _id（doc(id) 已指定主键；v4 不允许 set/update 里带 _id） */
+function stripId(doc) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return doc;
+  if (!('_id' in doc)) return doc;
+  const clone = { ...doc };
+  delete clone._id;
+  return clone;
+}
 
-/** 把 SDK 对象包成「wx-server-sdk 风格」的写接口 */
-function wrap(obj, depth = 0) {
-  if (!obj || typeof obj !== 'object' || depth > 4) return obj;
-  return new Proxy(obj, {
-    get(target, prop, receiver) {
-      const value = Reflect.get(target, prop, target);
-      if (typeof value !== 'function') return value;
-
-      if (WRITE_METHODS.has(prop)) {
-        return (...args) => value.apply(target, unwrapArgs(args));
-      }
-      if (CHAIN_METHODS.has(prop)) {
-        return (...args) => wrap(value.apply(target, args), depth + 1);
-      }
-      return value.bind(target);
+/** 包装查询链（where/limit/skip/orderBy/field/get/count/update/remove） */
+function makeQuery(rawQuery) {
+  return {
+    get: () => rawQuery.get(),
+    count: async () => {
+      const r = await rawQuery.count();
+      return { total: Number((r && r.total) || 0) };
     },
-  });
+    update: (arg) => rawQuery.update(unwrapArg(arg)),
+    remove: () => rawQuery.remove(),
+    limit: (n) => makeQuery(rawQuery.limit(n)),
+    skip: (n) => makeQuery(rawQuery.skip(n)),
+    orderBy: (field, order) => makeQuery(rawQuery.orderBy(field, order)),
+    field: (f) => makeQuery(rawQuery.field(f)),
+    where: (cond) => makeQuery(rawQuery.where(cond)),
+  };
+}
+
+/** 包装单个文档引用 */
+function makeDoc(rawColl, id) {
+  const ref = rawColl.doc(id);
+  return {
+    async get() {
+      const r = await ref.get();
+      const arr = (r && r.data) || [];
+      if (!arr.length) {
+        const err = new Error('DOC_NOT_FOUND');
+        err.notFound = true;
+        throw err;
+      }
+      return { data: arr[0] };
+    },
+    async set(arg) {
+      await ref.set(stripId(unwrapArg(arg)));
+      return { updated: 1 };
+    },
+    async update(arg) {
+      return ref.update(stripId(unwrapArg(arg)));
+    },
+    async remove() {
+      return ref.remove();
+    },
+  };
+}
+
+/** 包装集合：wx-server-sdk 风格的 add/doc/where/limit/... */
+function makeColl(name) {
+  const rawColl = getRawDB().collection(name);
+  return {
+    async add(arg) {
+      const data = unwrapArg(arg);
+      const r = await rawColl.add(data);
+      return { _id: (r && (r.id || (r.data && r.data.id))) || data._id || '' };
+    },
+    doc: (id) => makeDoc(rawColl, id),
+    where: (cond) => makeQuery(rawColl.where(cond)),
+    limit: (n) => makeQuery(rawColl.limit(n)),
+    skip: (n) => makeQuery(rawColl.skip(n)),
+    orderBy: (f, o) => makeQuery(rawColl.orderBy(f, o)),
+    field: (f) => makeQuery(rawColl.field(f)),
+    count: async () => {
+      const r = await rawColl.count();
+      return { total: Number((r && r.total) || 0) };
+    },
+    aggregate: () => rawColl.aggregate(),
+  };
+}
+
+/** wx 风格的 db 门面：collection/command/createCollection/RegExp */
+function getDB() {
+  const raw = getRawDB();
+  return {
+    collection: (name) => makeColl(name),
+    command: raw.command,
+    createCollection: (name) => raw.createCollection(name),
+    serverDate: raw.serverDate ? raw.serverDate.bind(raw) : undefined,
+    RegExp: raw.RegExp ? raw.RegExp.bind(raw) : undefined,
+  };
 }
 
 function coll(name) {
-  return wrap(getDB().collection(name));
+  return makeColl(name);
 }
 
 /** 存储适配器：给 common/reid/engine.js 用 */
@@ -125,7 +195,7 @@ async function fetchAll(collection, where = {}, { pageSize = 100, maxPages = 200
     let q = coll(collection).where(where).skip(page * pageSize).limit(pageSize);
     if (fields) q = q.field(fields);
     const res = await q.get();
-    const rows = res.data || [];
+    const rows = (res && res.data) || [];
     out.push(...rows);
     if (rows.length < pageSize) break;
   }
@@ -136,11 +206,13 @@ module.exports = {
   init,
   getApp,
   getDB,
+  getRawDB,
   coll,
   storage,
   uploadBuffer,
   downloadBuffer,
   deleteFiles,
   fetchAll,
-  unwrapArgs,
+  unwrapArg,
+  stripId,
 };
