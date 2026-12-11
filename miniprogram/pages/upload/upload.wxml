@@ -46,15 +46,21 @@
     <view class="ai-dup {{aiDup.strong ? 'ai-dup-strong' : ''}}" wx:elif="{{aiDup}}">
       <text class="ai-dup-title">{{aiDup.strong ? '很可能是同一只' : '可能已经建过档'}}</text>
       <text class="ai-dup-text">{{aiDup.reason}}</text>
-      <view class="ai-dup-seeds" wx:if="{{aiDup.topK.length > 1}}">
-        <text class="ai-dup-seed" wx:for="{{aiDup.topK}}" wx:key="catId">· {{item.catName}} {{item.scoreText}}{{index === 0 ? '（最像）' : ''}}</text>
+
+      <!-- Top-3 都做成按钮，排成一行：点哪个就去看哪个的档案 -->
+      <view class="ai-dup-actions">
+        <view
+          class="ai-dup-btn {{index === 0 ? 'ai-dup-btn-main' : ''}}"
+          wx:for="{{aiDup.topK}}"
+          wx:key="catId"
+          hover-class="ai-dup-btn-hover"
+          data-catid="{{item.catId}}"
+          catch:tap="onOpenDupCat"
+        >
+          <text class="ai-dup-btn-name">{{item.catName}}</text>
+          <text class="ai-dup-btn-score">{{item.scoreText}}</text>
+        </view>
       </view>
-      <text
-        class="ai-dup-link"
-        wx:if="{{aiDup.catId}}"
-        data-catid="{{aiDup.catId}}"
-        catch:tap="onOpenDupCat"
-      >查看「{{aiDup.catName || '该档案'}}」 →</text>
     </view>
   </view>
 

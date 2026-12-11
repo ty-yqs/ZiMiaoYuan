@@ -259,12 +259,6 @@
   line-height: 1.5;
 }
 
-.ai-dup-link {
-  margin-top: 12rpx;
-  font-size: 24rpx;
-  color: #7EC8A8;
-}
-
 .ai-tags {
   display: flex;
   flex-wrap: wrap;
@@ -295,16 +289,6 @@
   color: #BBBBBB;
 }
 
-.ai-dup-seeds {
-  margin-top: 8rpx;
-}
-
-.ai-dup-seed {
-  display: block;
-  font-size: 22rpx;
-  color: #8B6A3F;
-  line-height: 1.7;
-}
 
 /* Re-ID 查重：比对中 / 强匹配 */
 .ai-dup-checking {
@@ -319,4 +303,50 @@
 .ai-dup-strong {
   border-left: 6rpx solid #7EC8A8;
   background: #F4FBF7;
+}
+
+/* Top-3 查重按钮：一行三个，点哪个看哪个 */
+.ai-dup-actions {
+  display: flex;
+  flex-direction: row;
+  gap: 14rpx;
+  margin-top: 18rpx;
+}
+
+.ai-dup-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16rpx 8rpx;
+  border-radius: 14rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #E6EDE8;
+}
+
+.ai-dup-btn-main {
+  border-color: #7EC8A8;
+  background: #F2FBF6;
+}
+
+.ai-dup-btn-hover {
+  opacity: 0.7;
+}
+
+.ai-dup-btn-name {
+  font-size: 26rpx;
+  color: #2C2C2C;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-dup-btn-score {
+  font-size: 22rpx;
+  color: #7A8C82;
+  margin-top: 4rpx;
 }
