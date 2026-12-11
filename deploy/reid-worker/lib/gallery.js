@@ -7,6 +7,7 @@
  */
 
 const { COLLECTIONS, QUALITY, REVIEW, TASK_PRIORITY } = require('./reid/config');
+const { fileTs } = require('./dataset');
 const tcb = require('./tcb');
 const tasks = require('./tasks');
 const log = require('./log')('gallery');
@@ -27,14 +28,24 @@ async function loadDesiredPhotos(cfg) {
 
   const photos = [];
   const seen = new Set();
+  const cap = Math.max(1, Number(cfg.galleryPhotosPerCat || 12));
   for (const cat of rows) {
-    const list = [];
-    if (cat.avatar) list.push(cat.avatar);
-    for (const p of cat.photos || []) {
-      if (p && !list.includes(p)) list.push(p);
+    // 去重后按时间倒序：avatar 永远保留，其余优先取最新的
+    const uniq = [];
+    const seenLocal = new Set();
+    for (const p of [cat.avatar, ...(cat.photos || [])]) {
+      if (!p || seenLocal.has(p)) continue;
+      seenLocal.add(p);
+      uniq.push(p);
     }
-    const cap = Math.max(1, Number(cfg.galleryPhotosPerCat || 12));
-    for (const fileId of list.slice(0, cap)) {
+    const newest = uniq
+      .filter(f => f !== cat.avatar)
+      .map((f, i) => ({ f, i, ts: fileTs(f) }))
+      .sort((a, b) => (b.ts - a.ts) || (b.i - a.i))
+      .map(o => o.f);
+    const list = [cat.avatar, ...newest].filter(Boolean).slice(0, cap);
+
+    for (const fileId of list) {
       const k = key(cat._id, fileId);
       if (seen.has(k)) continue;
       seen.add(k);

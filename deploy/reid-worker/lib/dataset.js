@@ -23,6 +23,30 @@ function sha1(s) {
   return crypto.createHash('sha1').update(s).digest('hex');
 }
 
+/**
+ * 从 fileId 里取时间戳（fileId 形式：.../cats/photos/1786372452921_xxx.jpg）
+ * 取不到就当 0，保证排序稳定。
+ */
+function fileTs(fileId) {
+  const m = String(fileId || '').match(/(\d{10,13})/);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * 按猫封顶时**优先保留最新的照片**
+ *
+ * 为什么必须按时间排序：`cats.photos` 是 push 追加的，直接 slice(0, N) 取的是**最旧的 N 张**。
+ * 结果就是「一只猫照片超过 N 张后，用户新传的照片永远不会被建库/训练用到」——
+ * 实测袁小牛 37 张，只取前 12 张，新加的图静默丢弃，等于白传。
+ */
+function pickNewest(list, cap) {
+  return list
+    .map((x, i) => ({ x, i, ts: fileTs(x.fileId) }))
+    .sort((a, b) => (b.ts - a.ts) || (b.i - a.i))
+    .slice(0, Math.max(1, cap))
+    .map(o => o.x);
+}
+
 /** 本地图片文件名（训练时下载到 imagesDir） */
 function localImagePath(cfg, fileId) {
   return path.join(cfg.imagesDir, `${sha1(fileId)}.jpg`);
@@ -53,8 +77,7 @@ function selectRows(rows, cfg) {
 
   const picked = [];
   for (const [catId, list] of byCat) {
-    list.sort((a, b) => String(a.fileId).localeCompare(String(b.fileId)));
-    for (const r of list.slice(0, cap)) picked.push({ catId, fileId: r.fileId, box: r.box });
+    for (const r of pickNewest(list, cap)) picked.push({ catId, fileId: r.fileId, box: r.box });
   }
 
   return { picked, totalRows: rows.length, multiCatExcluded, usable: usable.length, cats: byCat.size };
@@ -138,6 +161,8 @@ async function lastTrainedSignature() {
 
 module.exports = {
   sha1,
+  fileTs,
+  pickNewest,
   trainingConfigKey,
   localImagePath,
   selectRows,
