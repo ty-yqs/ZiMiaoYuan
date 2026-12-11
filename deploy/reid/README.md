@@ -204,8 +204,9 @@ Worker 常驻进程里内置了日程，**每天 00:30（服务器本地时间�
 | **选哪些照片** | 按猫封顶时**优先取最新**的照片（avatar 始终保留）。早期实现取最旧的 N 张，导致「照片多的猫，用户新传的图永远用不上」——实测袁小牛 37 张只用前 12 张，且全是最旧的 |
 | 去重 | 已有排队/执行中的 `train` 任务就不再入队 |
 | 训练 | 自动挑最空闲 GPU；显存不够则任务回队轮巡 |
-| 质量门禁 | 新模型 val mAP 若比上一版低超过 `REID_TRAIN_MIN_MAP_DELTA`（默认 0.05），**只存 candidate 不切线上**，避免无人值守越训越差 |
-| 通过后 | 切 `reid_index_meta` → 全库重提特征 → 重建 pack → 30 秒内线上生效 |
+| 质量门禁 | **先上传**模型，再用「当前线上模型的 onnx」在同一批 query/gallery 上重算 baseline，新模型 mAP **严格更高**（`REID_TRAIN_MIN_MAP_DELTA`，默认 0）才启用；更差则只留 candidate |
+| 通过后（蓝绿） | 登记 `pendingModel`，**线上继续服务旧模型+旧索引**；Worker 按新版本提特征、建 pack，覆盖率达标后一次 update 同时切 `modelVersion + packFileId`，全程无不可用窗口 |
+| 硬性前置 | 验证集 < 10 张、或拿不到 baseline 指标 → 一律不启用 |
 
 配置（`~/.config/reid-worker/env`）：
 
