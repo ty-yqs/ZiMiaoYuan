@@ -59,7 +59,10 @@ async function loadVectors(meta) {
 async function buildAndPublish(cfg, meta) {
   const startedAt = Date.now();
   const rows = await loadVectors(meta);
-  if (!rows.length) throw new Error('没有可用的特征向量，先跑 detect_photos / embed_photos');
+  if (!rows.length) {
+    // 还没提特征就建索引 = 没有意义；返回 skipped 而不是抛错，避免把任务烧成 failed
+    return { skipped: true, reason: '没有可用的特征向量（先跑 detect_photos / embed_photos）' };
+  }
 
   const dim = Number(meta.dim || rows[0].dim || DEFAULTS.dim);
   const byCat = new Map();

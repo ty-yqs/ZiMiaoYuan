@@ -134,6 +134,30 @@ async function detectPhotos(cfg, meta, items, engine, onProgress) {
     } catch (err) {
       out.failed++;
       log.warn(`检测失败 ${catId} ${fileId}: ${err.message}`);
+      // 坏图/超大图/非 JPEG 也要落一条记录，否则每次全量 diff 都会重试同一张
+      try {
+        const now = new Date();
+        await tcb.coll(COLLECTIONS.PHOTOS).doc(photoId(catId, fileId)).set({
+          data: {
+            _id: photoId(catId, fileId),
+            catId,
+            fileId,
+            detectorVersion: meta.detectorVersion,
+            catCount: 0,
+            boxes: [],
+            box: null,
+            dominantBox: null,
+            quality: QUALITY.LOW_QUALITY,
+            reviewStatus: REVIEW.EXCLUDED,
+            active: false,
+            error: String(err.message || err).slice(0, 200),
+            createTime: now,
+            updateTime: now,
+          },
+        });
+      } catch (e2) {
+        log.warn(`写坏图占位记录失败: ${e2.message}`);
+      }
     }
     if (onProgress) onProgress((i + 1) / total);
   }

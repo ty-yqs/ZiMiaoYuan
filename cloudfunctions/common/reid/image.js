@@ -20,7 +20,7 @@ function decodeJpeg(buf) {
   if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) {
     throw new Error('不是 JPEG 图片');
   }
-  const decoded = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 256 });
+  const decoded = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 512 });
   const { width, height, data } = decoded;
   const rgb = new Uint8Array(width * height * 3);
   for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
