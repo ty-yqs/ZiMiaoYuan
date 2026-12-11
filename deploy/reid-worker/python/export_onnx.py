@@ -81,7 +81,10 @@ def main():
             return self.net(x, None)
 
     wrapper = Wrapper(model)
-    dummy = torch.randn(1, 3, args.input_size, args.input_size, device=device)
+    # 与 train.py 一致：导出前确保模型与 dummy 同设备（CPU），避免 CUDA/CPU 混用报错
+    wrapper = wrapper.cpu()
+    model = model.cpu()
+    dummy = torch.randn(1, 3, args.input_size, args.input_size)
 
     with torch.no_grad():
         out = wrapper(dummy)

@@ -123,11 +123,9 @@ def split_items(items, seed=42, val_ratio=0.2):
     return train, val
 
 
-def compute_metrics(model, items, cat2idx, input_size, device, batch_size=16):
-    """在给定集合上算 Rank-1 / Rank-5 / mAP（自身既是 query 也是 gallery，仅作训练期监控）"""
+def embed_items(model, items, cat2idx, input_size, device, batch_size=16):
+    """批量提特征（eval 模式，已 L2 归一化）"""
     model.eval()
-    if not items:
-        return {"rank1": 0.0, "rank5": 0.0, "mAP": 0.0, "count": 0}
     ds = ManifestDataset(items, cat2idx, input_size, train=False)
     loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=2)
     feats, labels = [], []
@@ -137,18 +135,33 @@ def compute_metrics(model, items, cat2idx, input_size, device, batch_size=16):
             f = model(x)
             feats.append(f.cpu().numpy())
             labels.append(y.numpy())
-    feats = np.concatenate(feats, axis=0)
-    labels = np.concatenate(labels, axis=0)
+    if not feats:
+        return np.zeros((0, 1), dtype=np.float32), np.zeros((0,), dtype=np.int64)
+    return np.concatenate(feats, axis=0), np.concatenate(labels, axis=0)
 
-    sim = feats @ feats.T
-    np.fill_diagonal(sim, -1e9)
+
+def compute_metrics(model, query_items, gallery_items, cat2idx, input_size, device):
+    """
+    query 只和 gallery 比，**同一张图不会出现在两边**，这是唯一有意义的验证口径。
+
+    早期版本让 val 自己当 gallery，但每只猫只留 1 张验证图时，
+    gallery 里根本没有同类的第二张，Rank-1 恒为 0，指标完全失真。
+    """
+    if not query_items or not gallery_items:
+        return {"rank1": 0.0, "rank5": 0.0, "mAP": 0.0, "count": 0}
+    qf, ql = embed_items(model, query_items, cat2idx, input_size, device)
+    gf, gl = embed_items(model, gallery_items, cat2idx, input_size, device)
+    if len(qf) == 0 or len(gf) == 0:
+        return {"rank1": 0.0, "rank5": 0.0, "mAP": 0.0, "count": 0}
+
+    sim = qf @ gf.T
     order = np.argsort(-sim, axis=1)
 
     rank1 = rank5 = 0
     ap_sum = 0.0
-    for i in range(len(labels)):
-        ranked = labels[order[i]]
-        hit = np.where(ranked == labels[i])[0]
+    for i in range(len(ql)):
+        ranked = gl[order[i]]
+        hit = np.where(ranked == ql[i])[0]
         if len(hit):
             first = int(hit[0])
             if first < 1:
@@ -156,16 +169,20 @@ def compute_metrics(model, items, cat2idx, input_size, device, batch_size=16):
             if first < 5:
                 rank5 += 1
             ap_sum += 1.0 / (first + 1)
-    n = len(labels)
+    n = len(ql)
     return {
         "rank1": round(rank1 / n, 4),
         "rank5": round(rank5 / n, 4),
         "mAP": round(ap_sum / n, 4),
         "count": int(n),
+        "gallery": int(len(gl)),
     }
 
 
 def export_onnx(model, input_size, out_path):
+    # 必须先把模型挪回 CPU：dummy 输入在 CPU，模型若还在 CUDA 会直接报
+    # "Input type (torch.FloatTensor) and weight type (torch.cuda.FloatTensor)"
+    model = model.cpu()
     model.eval()
     wrapper = InferenceWrapper(model)
     dummy = torch.randn(1, 3, input_size, input_size)
@@ -269,7 +286,7 @@ def main():
 
         scheduler.step()
         avg_loss = total_loss / max(1, total_n)
-        metrics = compute_metrics(model, val_items or train_items, cat2idx, args.input_size, device)
+        metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device)
         print(f"[train] epoch {epoch + 1}/{args.epochs} loss={avg_loss:.4f} rank1={metrics['rank1']} mAP={metrics['mAP']} frozen={frozen}", flush=True)
 
         if metrics["mAP"] >= best_map:
@@ -279,7 +296,7 @@ def main():
     if best_state is not None:
         model.load_state_dict(best_state)
 
-    final_metrics = compute_metrics(model, val_items or train_items, cat2idx, args.input_size, device)
+    final_metrics = compute_metrics(model, val_items, train_items, cat2idx, args.input_size, device)
 
     ckpt_path = os.path.join(args.out, "ckpt.pth")
     torch.save(model.state_dict(), ckpt_path)
