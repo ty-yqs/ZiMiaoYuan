@@ -116,6 +116,16 @@ async function main() {
     process.exit(2);
   }
 
+  // --enqueue train|detect_photos|embed_photos|build_index：只入队不执行
+  const enq = arg('enqueue', '');
+  if (typeof enq === 'string' && enq) {
+    const { TASK_PRIORITY } = require('../lib/reid/config');
+    const res = await tasks.enqueue({ type: enq, payload: { by: 'run-one' }, priority: TASK_PRIORITY[enq] });
+    console.log('已入队:', enq, JSON.stringify(res));
+    await printStatus();
+    process.exit(0);
+  }
+
   const drain = process.argv.includes('--drain');
   let done = 0;
   do {
