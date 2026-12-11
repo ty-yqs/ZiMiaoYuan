@@ -34,6 +34,16 @@ const PER_CAT_MAX = 2;
 
 function sha1(s) { return crypto.createHash('sha1').update(s).digest('hex'); }
 
+/** 确保集合存在（首次运行自动建；已存在则忽略） */
+async function ensureCollection() {
+  try {
+    const db = tcb.getDB();
+    if (typeof db.createCollection === 'function') await db.createCollection(COLLECTION);
+  } catch (e) {
+    // 已存在或权限不足，忽略
+  }
+}
+
 /** 读取已固化的评估集（没有则返回 null） */
 async function loadSplit() {
   try {
@@ -108,6 +118,7 @@ async function ensureSplit({ force = false } = {}) {
     photoCount: items.length,
     fingerprint: sha1(items.map(i => `${i.catId}:${i.fileId}`).sort().join('|')),
   };
+  await ensureCollection();
   await tcb.coll(COLLECTION).doc(SPLIT_ID).set({ data: doc });
   log.info(`评估集已固化：${doc.photoCount} 张 / ${doc.cats} 只猫  fingerprint=${doc.fingerprint.slice(0, 12)}`);
   return { split: doc, created: true };
@@ -170,6 +181,7 @@ async function topUpSplit() {
   existed.photoCount = existed.items.length;
   existed.updatedAt = new Date();
   existed.fingerprint = sha1(existed.items.map(i => `${i.catId}:${i.fileId}`).sort().join('|'));
+  await ensureCollection();
   await tcb.coll(COLLECTION).doc(SPLIT_ID).set({ data: existed });
   log.info(`评估集已补新猫：+${added.length} 张，现共 ${existed.photoCount} 张 / ${existed.cats} 只猫`);
   return { split: existed, created: false, added: added.length };
@@ -187,6 +199,7 @@ function writeLocal(cfg, split) {
 module.exports = {
   SPLIT_ID,
   COLLECTION,
+  ensureCollection,
   loadSplit,
   ensureSplit,
   topUpSplit,
