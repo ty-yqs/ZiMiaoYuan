@@ -108,7 +108,15 @@ exports.main = async (event = {}) => {
   if (!settings.reidOpen) return failWith(ERROR_CODES.CLOSED, '识猫功能暂未开放');
 
   const fileId = String(event.fileId || '');
-  if (!fileId.startsWith('cloud://') || fileId.indexOf('/reid/queries/') < 0) {
+  // 允许的图片路径：
+  //   reid/queries/   识猫页自己上传的查询图
+  //   records/photos/ 新增猫咪页做「查重」时复用的照片（就是用户即将提交的那张）
+  //   cats/photos/·cats/avatars/  档案里已有的图（后台/补图场景）
+  // 这些路径都是本应用自己的图片目录；fileID 本身不可猜，且调用者必须已登录，
+  // 所以放宽前缀不会让用户读到别人的私密文件（猫咪照片本来就是公开内容）。
+  const ALLOWED_PATH_PREFIXES = ['/reid/queries/', '/records/photos/', '/cats/photos/', '/cats/avatars/'];
+  const pathOk = ALLOWED_PATH_PREFIXES.some(p => fileId.indexOf(p) >= 0);
+  if (!fileId.startsWith('cloud://') || !pathOk) {
     return failWith(ERROR_CODES.BAD_IMAGE, '图片参数不合法');
   }
 

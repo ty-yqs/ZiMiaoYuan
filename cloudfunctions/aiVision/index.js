@@ -2,12 +2,14 @@
  * aiVision 云函数 — 猫咪照片 → 结构化档案草稿（P0 · F1）
  *
  * 入参：{ imageFileId, mode: 'draft'|'checkDup', detail?: 'low'|'original' }
- * 出参：{ fields, confidence, reasons, duplicate, notes, usage, costCny }
+ * 出参：{ fields, confidence, reasons, notes, usage, costCny }
  *
  * 设计要点：
  * - 两阶段视觉：默认 low（便宜），health 复核才升 original
  * - 枚举收敛：毛色必须落在 config 的 13 项内，否则归入"其他"
  * - 置信度强制输出，低置信度由前端灰显让用户确认
+ * - **只管"填表字段"，不再做查重**：查重走拍照识猫的 Re-ID（reidIdentify），
+ *   避免每次预填多付一次视觉比对的钱，也能跟全库而不是 8 个候选比。
  */
 
 const cloud = require('wx-server-sdk');
@@ -30,105 +32,6 @@ async function toTempUrl(fileID) {
   } catch (err) {
     console.error('[aiVision] 候选图取链接失败:', err && err.message);
     return '';
-  }
-}
-
-/**
- * 视觉比对：把新照片和候选档案的头像一起给模型，问"是不是同一只猫"
- *
- * 字段比对只能筛出"长得像的那一类"，真正判断是不是同一只还得看图。
- * 一次比对约 ¥0.002、2–5 秒，只在找到候选时才做。
- *
- * @returns {Promise<{same:boolean, seeds:string[], reason:string}|null>} 失败返回 null（不影响主流程）
- */
-async function compareSameCat(newImageUrl, candidateAvatar) {
-  try {
-    const candUrl = await toTempUrl(candidateAvatar);
-    if (!newImageUrl || !candUrl) return null;
-
-    const res = await chatVision({
-      prompt: '这两张照片里是同一只猫吗？第一张是刚拍的，第二张是档案里已有的。'
-        + '注意区分"同毛色的不同猫"和"同一只猫的不同角度"。',
-      images: [newImageUrl, candUrl],
-      detail: DETAIL.triage,
-      system: '你在比对两张校园猫照片是不是同一只猫。只输出 json：'
-        + '{"same":true/false,"seeds":["最独特的识别特征，如耳形、疤痕、斑纹位置"],"reason":"一句话说明依据"}，不要解释。',
-      jsonMode: true,
-      effort: 'low',
-    });
-
-    const parsed = parseJsonLoose(res.message && res.message.content);
-    if (!parsed || typeof parsed.same !== 'boolean') return null;
-    return {
-      same: parsed.same,
-      seeds: Array.isArray(parsed.seeds) ? parsed.seeds.slice(0, 6) : [],
-      reason: String(parsed.reason || '').slice(0, 200),
-      usage: res.usage,
-    };
-  } catch (err) {
-    console.warn('[aiVision] 视觉比对失败，退回字段比对:', err && err.message);
-    return null;
-  }
-}
-
-/**
- * 查重：先用字段筛候选，再用图片确认是不是同一只猫
- *
- * 结论只作为参考，不自动合并——把不同猫判成同一只比漏报更伤体验。
- *
- * @param {object} db
- * @param {object} fields 本次识别出的字段
- * @param {string} [imageUrl] 本次上传照片的临时外链
- */
-async function findDuplicate(db, fields, imageUrl) {
-  try {
-    const res = await db
-      .collection('cats')
-      .where({ status: 'approved', color: fields.color })
-      .field({ cat_name: true, color: true, gender: true, age: true, avatar: true })
-      .limit(8)
-      .get();
-
-    const rows = res.data || [];
-    if (!rows.length) return null;
-
-    // 同毛色 + 同性别 + 同年龄段，视为高相似
-    let best = null;
-    let bestScore = 0;
-    for (const c of rows) {
-      let score = 1; // 毛色已相同
-      if (c.gender && c.gender === fields.gender && fields.gender !== 'unknown') score += 1;
-      if (c.age && c.age === fields.age && fields.age !== 'unknown') score += 1;
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
-      }
-    }
-
-    if (!best || bestScore < 2) return null;
-
-    const fieldReason = `同毛色（${fields.color}）${bestScore >= 3 ? '，且性别与年龄段均一致' : '，且性别一致'}`;
-
-    // 字段只是"像同一类"，再用图确认一次
-    const visual = await compareSameCat(imageUrl, best.avatar);
-    if (visual && visual.same === false) {
-      // 图明确说不是同一只 → 不要拿字段相似去打扰管理员
-      return null;
-    }
-
-    return {
-      catId: best._id,
-      catName: best.cat_name || '',
-      score: bestScore,
-      visual: visual ? { same: visual.same, seeds: visual.seeds } : null,
-      reason: visual && visual.same
-        ? `${fieldReason}；图片比对也认为可能是同一只：${visual.reason}`
-        : `${fieldReason}；图片比对未做或不确定，建议人工核对`,
-      usage: visual ? visual.usage : undefined,
-    };
-  } catch (err) {
-    console.error('[aiVision] 查重失败:', err && err.message);
-    return null;
   }
 }
 
@@ -261,19 +164,12 @@ exports.main = async (event = {}) => {
       return success({ isCat: false, message: '照片里好像没有看到猫，换一张试试？' });
     }
 
-    // 查重仅在建档模式做
-    const db = cloud.database();
-    const duplicate = mode === 'draft'
-      ? await findDuplicate(db, normalized.fields, imageUrl)
-      : null;
-
-    // 视觉比对多花了一次调用，把它的 token 也算进本次记账
-    if (duplicate && duplicate.usage) {
-      Object.keys(duplicate.usage).forEach(k => {
-        totalUsage[k] = Number(totalUsage[k] || 0) + Number(duplicate.usage[k] || 0);
-      });
-      delete duplicate.usage;
-    }
+    // 查重已迁移到「拍照识猫」的 Re-ID 链路（前端预填完字段后另调 reidIdentify）。
+    // 原来的做法是「同毛色筛 8 个候选 + 让视觉模型逐张比对」，两个问题：
+    //   ① 每次预填多一次视觉调用（约 ¥0.002、+2~5s）；② 只能比 8 只，且结论不可校准。
+    // Re-ID 是全库特征检索、跑在云函数 CPU 上、边际成本≈0，Top-K 还自带相似度。
+    // 这里保留 duplicate 字段仅为兼容旧前端。
+    const duplicate = null;
 
     const latencyMs = Date.now() - startedAt;
     const costCny = estimateChatCost(totalUsage, MODELS.chat);

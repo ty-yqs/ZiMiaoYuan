@@ -8,7 +8,7 @@
  * - 保存到数据库
  */
 import { apiAddCat, apiUploadRecord, apiGetSettings } from '../../utils/api';
-import { aiVisionPrefill } from '../../utils/aiApi';
+import { aiVisionPrefill, aiIdentify } from '../../utils/aiApi';
 import { showToast, showLoading, hideLoading, chooseImage, requireProfile } from '../../utils/util';
 const config = require('../../config/index');
 const { buildPrefillPatch } = require('../../utils/aiPrefill');
@@ -29,7 +29,15 @@ Page({
     aiApplied: false,        // 本次是否已成功填入
     aiOpen: false,           // AI 总开关（关闭时整张卡片隐藏）
     aiError: '',             // 失败/非猫提示
-    aiDup: null as null | { catId?: string; catName?: string; reason: string },
+    aiDup: null as null | {
+      catId?: string;
+      catName?: string;
+      reason: string;
+      score?: number;
+      strong?: boolean;
+      topK?: Array<{ catId: string; catName: string; scoreText: string; color?: string }>;
+    },
+    aiDupChecking: false,
     aiHint: {} as Record<string, string>,   // 置信度与理由（展示用）
     aiPrefillFileId: '',     // 已上传的图（复用以避免重复上传）
     aiPrefillSource: '',     // 对应本地临时路径
@@ -306,6 +314,11 @@ Page({
       };
 
       this.setData(patch);
+
+      // 查重交给 Re-ID（全库特征检索，云函数 CPU，边际成本≈0）；
+      // 不 await，先把字段填好让用户开始核对，查重结果回来了再更新卡片。
+      this.checkDuplicate(fileId);
+
       const low: string[] = patch.lowFields || [];
       // 低置信度的字段现在不会自动填，所以要明确告诉用户"没帮你填"，
       // 否则他会以为 AI 漏了或者自己漏看了
@@ -320,6 +333,64 @@ Page({
     } finally {
       hideLoading();
       this.setData({ aiLoading: false });
+    }
+  },
+
+  /**
+   * 用拍照识猫（Re-ID）做查重
+   *
+   * 为什么不用视觉模型比对：Re-ID 是全库特征检索，能跟所有已建档的猫比、
+   * 结果带可解释的相似度，而且跑在云函数 CPU 上不额外花钱。
+   * 视觉模型只保留「填表字段」这一件事。
+   */
+  async checkDuplicate(fileId: string) {
+    // 分数 ≥ 这个值才提示「很可能是同一只」。
+    // 依据是留一验证：同一只猫不同照片的相似度中位数约 0.48、p75 约 0.54；
+    // 0.55 以上基本可以放心提示"高度相似"，以下只说"最像的是谁"。
+    const STRONG_SCORE = 0.55;
+    this.setData({ aiDupChecking: true, aiDup: null });
+    try {
+      const res = await aiIdentify({ fileId });
+      if (res.code !== 0 || !res.data) {
+        this.setData({ aiDupChecking: false });
+        return;
+      }
+      const d = res.data;
+      // 多猫图（need_choice）/ 没检测到猫：没有明确的单只候选，不做查重提示
+      if (d.decision === 'need_choice' || d.decision === 'no_cat') {
+        this.setData({ aiDupChecking: false });
+        return;
+      }
+      const topK = (d.topK || []).filter((x: any) => x && x.catId);
+      if (!topK.length) {
+        this.setData({ aiDupChecking: false });
+        return;
+      }
+      const top = topK[0];
+      const pct = (v: number) => `${Math.round(Number(v || 0) * 100)}%`;
+      const strong = Number(top.score) >= STRONG_SCORE;
+
+      this.setData({
+        aiDupChecking: false,
+        aiDup: {
+          catId: top.catId,
+          catName: top.catName || '未命名猫咪',
+          score: top.score,
+          strong,
+          reason: strong
+            ? `照片和「${top.catName || '该档案'}」高度相似（${pct(top.score)}），大概率已经建过档`
+            : `最像的是「${top.catName || '该档案'}」（${pct(top.score)}），但不太确定是同一只`,
+          topK: topK.slice(0, 3).map((x: any) => ({
+            catId: x.catId,
+            catName: x.catName || '未命名',
+            scoreText: pct(x.score),
+            color: x.color || '',
+          })),
+        },
+      });
+    } catch (err) {
+      console.warn('[Upload] Re-ID 查重失败（不影响填表）:', err);
+      this.setData({ aiDupChecking: false });
     }
   },
 

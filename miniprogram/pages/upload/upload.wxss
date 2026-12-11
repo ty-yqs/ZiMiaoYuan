@@ -305,3 +305,18 @@
   color: #8B6A3F;
   line-height: 1.7;
 }
+
+/* Re-ID 查重：比对中 / 强匹配 */
+.ai-dup-checking {
+  margin-top: 16rpx;
+  padding: 18rpx 22rpx;
+  background: #F3F7F5;
+  border-radius: 16rpx;
+  font-size: 24rpx;
+  color: #6C8C7C;
+}
+
+.ai-dup-strong {
+  border-left: 6rpx solid #7EC8A8;
+  background: #F4FBF7;
+}

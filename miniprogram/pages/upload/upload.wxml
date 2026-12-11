@@ -52,11 +52,13 @@
       <text>{{aiError}}</text>
     </view>
 
-    <view class="ai-dup" wx:if="{{aiDup}}">
-      <text class="ai-dup-title">🔍 {{aiDup.visual && aiDup.visual.same ? '照片看起来就是这一只' : '可能已经建过档'}}</text>
+    <view class="ai-dup-checking" wx:if="{{aiDupChecking}}">🔍 正在和全库档案比对…</view>
+
+    <view class="ai-dup {{aiDup.strong ? 'ai-dup-strong' : ''}}" wx:elif="{{aiDup}}">
+      <text class="ai-dup-title">🔍 {{aiDup.strong ? '很可能是同一只' : '可能已经建过档'}}</text>
       <text class="ai-dup-text">{{aiDup.reason}}</text>
-      <view class="ai-dup-seeds" wx:if="{{aiDup.visual && aiDup.visual.seeds.length}}">
-        <text class="ai-dup-seed" wx:for="{{aiDup.visual.seeds}}" wx:key="*this">· {{item}}</text>
+      <view class="ai-dup-seeds" wx:if="{{aiDup.topK.length > 1}}">
+        <text class="ai-dup-seed" wx:for="{{aiDup.topK}}" wx:key="catId">· {{item.catName}} {{item.scoreText}}{{index === 0 ? '（最像）' : ''}}</text>
       </view>
       <text
         class="ai-dup-link"
