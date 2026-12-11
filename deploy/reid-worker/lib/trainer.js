@@ -51,10 +51,16 @@ function makeVersion(repoRoot) {
  */
 async function prepareDataset(cfg, meta, onProgress) {
   const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {},
-    { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, active: true } });
+    { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, active: true, catCount: true } });
+
+  // 训练集硬约束（用户明确要求）：**不使用含多只猫的照片**
+  // 即使管理员复核后把 quality 改成了 ok，只要检测记录里 catCount > 1 也一律排除：
+  // 一张图属于 A 但里面还有 B，整图/裁剪特征都会把 B 的信息带进 A 的类内分布。
+  const multiCatExcluded = rows.filter(r => Number(r.catCount || 0) > 1).length;
 
   const usable = rows.filter(r => {
     if (!r.box) return false;
+    if (Number(r.catCount || 0) > 1) return false;      // ← 多猫图不训练
     if (r.reviewStatus === REVIEW.EXCLUDED) return false;
     return r.quality === QUALITY.OK || r.reviewStatus === REVIEW.APPROVED || r.reviewStatus === REVIEW.PROVISIONAL;
   });
@@ -106,8 +112,8 @@ async function prepareDataset(cfg, meta, onProgress) {
   fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
 
-  log.info(`数据集就绪: ${items.length} 张 / ${byCat.size} 只猫（新下载 ${downloaded}），hash=${datasetHash.slice(0, 12)}`);
-  return { manifestPath, items: items.length, cats: byCat.size, datasetHash };
+  log.info(`数据集就绪: ${items.length} 张 / ${byCat.size} 只猫（新下载 ${downloaded}；已排除多猫图 ${multiCatExcluded} 张），hash=${datasetHash.slice(0, 12)}`);
+  return { manifestPath, items: items.length, cats: byCat.size, datasetHash, multiCatExcluded };
 }
 
 /** 跑 Python 训练子进程（带超时） */
