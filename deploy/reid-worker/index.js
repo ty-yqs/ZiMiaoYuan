@@ -50,13 +50,19 @@ function sleep(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
 
-/** 读 settings：aiOpen 关闭时暂停消费 */
-async function isAiOpen() {
+/**
+ * Worker 是否被管理员显式暂停
+ *
+ * 刻意**不看 aiOpen**：aiOpen 是「付费 AI（对话/生图）总闸」，
+ * 而 Worker 做的是检测/提特征/建索引——不花钱、不对外暴露。
+ * 若跟着 aiOpen 一起停，就会出现「想把索引准备好再上线」却怎么也准备不了。
+ */
+async function isWorkerPaused() {
   try {
     const res = await tcb.coll('settings').doc('global').get();
-    return !(res && res.data && res.data.aiOpen === false);
+    return !!(res && res.data && res.data.reidWorkerPaused === true);
   } catch (e) {
-    return true;
+    return false;
   }
 }
 
@@ -193,8 +199,8 @@ async function tick() {
     await health.heartbeat(cfg, { meta: await engineMod.readMeta(), queue, status: 'ok' });
   }
 
-  if (!(await isAiOpen())) {
-    mainLog.debug('AI 总开关关闭，暂停消费');
+  if (await isWorkerPaused()) {
+    mainLog.debug('管理员暂停了 Worker（reidWorkerPaused=true）');
     return false;
   }
 

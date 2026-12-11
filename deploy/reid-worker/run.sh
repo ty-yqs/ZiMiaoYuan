@@ -24,11 +24,17 @@ NODE_BIN="${REID_NODE_BIN:-$(command -v node)}"
 mkdir -p "$DATA_DIR/logs"
 
 load_env() {
+  # env 文件可能是 TCB CLI 的 `Key = value` 格式（不能直接 source），
+  # 这里只挑出 `KEY=value` 形式的行来 export；其余交给 Node 侧 lib/env.js 解析。
   if [ -f "$ENV_FILE" ]; then
-    set -a
-    # shellcheck disable=SC1090
-    . "$ENV_FILE"
-    set +a
+    while IFS= read -r line; do
+      case "$line" in
+        ''|\#*) continue ;;
+      esac
+      if printf '%s' "$line" | grep -qE '^[A-Za-z_][A-Za-z0-9_]*='; then
+        export "${line?}"
+      fi
+    done < "$ENV_FILE"
   fi
 }
 

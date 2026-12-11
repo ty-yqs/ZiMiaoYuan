@@ -79,9 +79,10 @@ exports.main = async (event = {}) => {
     return success({ ready, aiOpen: settings.aiOpen, reidOpen: settings.reidOpen, engine: 'cpu' });
   }
 
-  // 开关：aiOpen 是总闸，reidOpen 是本功能闸
+  // 开关：识猫只受 reidOpen 控制。
+  // 注意不复用 aiOpen：aiOpen 是「付费 AI（对话/生图/视觉）总闸」，
+  // 而识猫跑在云函数 CPU 上、边际成本≈0，混用会导致「想省钱关了 AI，识猫也一起没了」。
   const settings = await dbx.readSettings();
-  if (!settings.aiOpen) return failWith(ERROR_CODES.CLOSED, 'AI 功能已被管理员关闭');
   if (!settings.reidOpen) return failWith(ERROR_CODES.CLOSED, '识猫功能暂未开放');
 
   const fileId = String(event.fileId || '');
