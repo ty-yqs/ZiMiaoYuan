@@ -14,7 +14,7 @@
 import { aiIdentify, aiIdentifyFeedback, aiIdentifyStatus } from '../../../utils/aiApi';
 import { apiGetSettings } from '../../../utils/api';
 import { getCachedImageUrls } from '../../../utils/imageCache';
-import { showToast, chooseImage, uploadFile, requireProfile } from '../../../utils/util';
+import { showToast, chooseImage, uploadFile } from '../../../utils/util';
 import { ROUTES } from '../../../utils/constants';
 
 const MAX_EDGE = 720;

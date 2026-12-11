@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const path = require('path');
 
 const { loadConfig } = require(path.join(__dirname, '../../reid-worker/lib/env'));
+const imageProc = require(path.join(__dirname, '../../reid-worker/lib/reid/image'));
 const tcb = require(path.join(__dirname, '../../reid-worker/lib/tcb'));
 const { COLLECTIONS, QUALITY } = require(path.join(__dirname, '../../reid-worker/lib/reid/config'));
 
@@ -40,6 +41,8 @@ async function main() {
   const setOpen = process.argv.includes('--set-open');
   const fnName = String(arg('fn', 'reidIdentify'));
   const multiMode = process.argv.includes('--multi');
+  // --reencode：模拟小程序上传（长边压到 720 + JPEG q60），比「原字节回传」更接近真实用户
+  const reencode = process.argv.includes('--reencode');
 
   if (setOpen) {
     const cur = (await db.collection('settings').doc('global').get()).data;
@@ -90,7 +93,18 @@ async function main() {
 
   for (const p of picked) {
     try {
-      const buf = await tcb.downloadBuffer(p.fileId);
+      let buf = await tcb.downloadBuffer(p.fileId);
+      if (reencode) {
+        const img = imageProc.decodeJpeg(buf);
+        const longEdge = Math.max(img.width, img.height);
+        const scale = Math.min(1, 720 / longEdge);
+        const tw = Math.max(1, Math.round(img.width * scale));
+        const th = Math.max(1, Math.round(img.height * scale));
+        const resized = imageProc.resizeBilinear(img.rgb, img.width, img.height, tw, th);
+        const u8 = new Uint8Array(resized.length);
+        for (let i = 0; i < resized.length; i++) u8[i] = Math.max(0, Math.min(255, Math.round(resized[i])));
+        buf = imageProc.encodeJpeg(u8, tw, th, 60);
+      }
       const cloudPath = `reid/queries/smoke/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.jpg`;
       const up = await app.uploadFile({ cloudPath, fileContent: buf });
       uploaded.push(up.fileID);
@@ -145,6 +159,7 @@ async function main() {
   console.log('');
   if (multiMode) {
     console.log(`=== 多猫分支：${multiOk}/${rows.length} 正确进入 need_choice 并可在带框后检索 ===`);
+    if (reencode) console.log('（多猫模式下 --reencode 也会生效）');
   } else {
     console.log(`=== 结果：Top-1 ${hit1}/${rows.length}，Top-3 ${hit3}/${rows.length} ===`);
   }
