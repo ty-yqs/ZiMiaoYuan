@@ -98,7 +98,9 @@ async function syncGallery(cfg, meta, opts = {}) {
   for (const [k, p] of desired) {
     const d = detected.get(k);
     if (!d) toDetect.push(p);
-    else if (d.quality === QUALITY.AMBIGUOUS && d.reviewStatus === REVIEW.PENDING && opts.full) toDetect.push(p);
+    // 注意：不要因为 quality=ambiguous 就往检测队列塞——
+    // 重检是确定性的，同检测器再跑一遍结果一样，只会产生「跑了但全 skipped」的空任务。
+    // 真要重检请走后台「重检」按钮（payload.redetect=true）。
   }
 
   // 2) 需要提特征：期望里有、清洗通过（ok/provisional）或人工采纳、但还没有当前版本向量

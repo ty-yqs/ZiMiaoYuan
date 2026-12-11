@@ -51,7 +51,7 @@ async function fetchImage(fileId) {
  * 检测一批照片，写 reid_photos
  * @returns {Promise<{processed:number, ok:number, skipped:number, failed:number, newOk:number}>}
  */
-async function detectPhotos(cfg, meta, items, engine, onProgress) {
+async function detectPhotos(cfg, meta, items, engine, onProgress, opts = {}) {
   const out = { processed: 0, ok: 0, skipped: 0, failed: 0, newOk: 0 };
   const total = items.length;
 
@@ -65,8 +65,11 @@ async function detectPhotos(cfg, meta, items, engine, onProgress) {
         existing = res.data;
       } catch (e) { /* 不存在 */ }
 
-      if (existing && existing.detectorVersion === meta.detectorVersion && !existing.reviewStatus?.startsWith('redo')) {
-        // 同一检测器版本已处理过：保留人工复核结论
+      // 同一检测器版本已处理过 → 跳过（保留人工复核结论）。
+      // 但显式要求重检时要真的重跑：后台「重检」按钮会把 redetect=true 放进 payload，
+      // 之前这里一律跳过，导致那个按钮其实没生效。
+      const forceRedetect = opts.force === true;
+      if (!forceRedetect && existing && existing.detectorVersion === meta.detectorVersion) {
         out.skipped++;
         continue;
       }

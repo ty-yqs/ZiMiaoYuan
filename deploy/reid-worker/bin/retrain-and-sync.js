@@ -179,7 +179,8 @@ async function main() {
     mainLog.info(`重提特征完成：处理 ${emb.processed} 个任务`);
 
     // 强制把索引重建一次，确保发布的是最新完整索引
-    await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain-and-sync' }, priority: TASK_PRIORITY.build_index });
+    // dedupe：前面 detect/embed 很可能已经排过 build_index，别重复建两次（每次要 9s+9MB 上传）
+    await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain-and-sync' }, priority: TASK_PRIORITY.build_index, dedupe: true });
     await drain(['build_index'], '索引');
 
     // ---------- 8) 可选评估 ----------
@@ -198,6 +199,7 @@ async function main() {
     const finalMeta = await engineMod.readMeta();
     const photos = await tcb.coll('reid_photos').count().catch(() => ({ total: 0 }));
     const embeddings = await tcb.coll('reid_embeddings').count().catch(() => ({ total: 0 }));
+    const activeEmb = await tcb.coll('reid_embeddings').where({ active: true }).count().catch(() => ({ total: 0 }));
     const dur = ((Date.now() - startedAt) / 1000).toFixed(1);
 
     console.log('');
@@ -207,7 +209,7 @@ async function main() {
     console.log(`检测器      : ${finalMeta ? finalMeta.detectorVersion : '-'}`);
     console.log(`索引        : ${finalMeta && finalMeta.packFileId ? '已发布' : '未发布'}  ${finalMeta ? finalMeta.catCount + ' 猫 / ' + finalMeta.photoCount + ' 图' : ''}`);
     console.log(`阈值        : tauAbs=${finalMeta && finalMeta.tauAbs} tauMargin=${finalMeta && finalMeta.tauMargin} tauHigh=${finalMeta && finalMeta.tauHigh}`);
-    console.log(`数据量      : reid_photos ${photos.total} 条 / reid_embeddings ${embeddings.total} 条`);
+    console.log(`数据量      : reid_photos ${photos.total} 条 / 向量 ${activeEmb.total} 条 active（历史累计 ${embeddings.total} 条）`);
     if (evalOut) console.log(`评估        : ${evalOut}`);
     console.log('线上生效    : 云函数按 sha 加载，meta 更新后约 30 秒内生效；无需重新部署云函数');
     console.log('======================================');

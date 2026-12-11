@@ -37,7 +37,8 @@ function createRunner(deps) {
       case 'detect_photos': {
         const items = (task.payload && task.payload.items) || await gallery.nextDetectBatch(cfg, meta, cfg.detectBatch);
         if (!items.length) return { skipped: true, reason: '没有待检测照片' };
-        const res = await pipeline.detectPhotos(cfg, meta, items, metaInfo.engine, progress);
+        const forceRedetect = !!(task.payload && task.payload.redetect);
+        const res = await pipeline.detectPhotos(cfg, meta, items, metaInfo.engine, progress, { force: forceRedetect });
 
         // 有新 OK 图 → 排索引重建；还有待检测的图 → 继续排下一批
         await tasks.enqueue({ type: 'build_index', payload: { reason: 'detect' }, dedupe: true });
