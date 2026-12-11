@@ -182,9 +182,12 @@ async function runTask(task) {
 
 /** 单次 tick */
 async function tick() {
+  mainLog.debug('tick: reap');
   await tasks.reapExpired(cfg.workerId);
+  mainLog.debug('tick: queue');
 
   const queue = await tasks.queueDepth().catch(() => ({ pending: 0, running: 0 }));
+  mainLog.debug(`tick: queue=${JSON.stringify(queue)}`);
   if (Date.now() - lastHeartbeatAt > 20000) {
     lastHeartbeatAt = Date.now();
     await health.heartbeat(cfg, { meta: await engineMod.readMeta(), queue, status: 'ok' });
@@ -195,15 +198,20 @@ async function tick() {
     return false;
   }
 
+  mainLog.debug('tick: claim');
   const task = await tasks.claimNext(cfg.workerId);
+  mainLog.debug(`tick: task=${task ? task.type : 'none'}`);
   if (!task) {
+    mainLog.debug('tick: getEngine');
     let metaInfo = { meta: null, engine: null };
     try {
       metaInfo = await engineMod.getEngine(cfg);
     } catch (e) {
       mainLog.warn(`加载引擎失败（跳过本轮扫描）: ${e && e.message}`);
     }
+    mainLog.debug(`tick: meta=${metaInfo.meta ? metaInfo.meta.modelVersion : 'null'}`);
     if (metaInfo.meta && await shouldScan()) {
+      mainLog.debug('tick: doScan');
       await doScan(metaInfo.meta);
       return true;
     }
