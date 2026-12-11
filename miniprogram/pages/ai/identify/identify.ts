@@ -14,7 +14,7 @@
 import { aiIdentify, aiIdentifyFeedback, aiIdentifyStatus } from '../../../utils/aiApi';
 import { apiGetSettings } from '../../../utils/api';
 import { getCachedImageUrls } from '../../../utils/imageCache';
-import { showToast, chooseImage, uploadFile } from '../../../utils/util';
+import { chooseImage, uploadFile } from '../../../utils/util';
 import { ROUTES } from '../../../utils/constants';
 
 const MAX_EDGE = 720;
@@ -229,39 +229,33 @@ Page({
     return topK.map(x => ({ ...x, avatarLocal: map[x.avatar] || '' }));
   },
 
-  /** 多猫：点选一只 */
+  /**
+   * 多猫：点框即识别（少一次「确认」点击）
+   */
   async onPickBox(e: WechatMiniprogram.TouchEvent) {
     const index = Number(e.currentTarget.dataset.index);
     if (this.data.selectedIndex === index) return;
-    this.setData({ selectedIndex: index });
-  },
-
-  async onConfirmPick() {
-    const idx = this.data.selectedIndex;
-    if (idx < 0) { showToast('先点一下要识别的那只猫'); return; }
-    const box = this.data.detections[idx] && this.data.detections[idx].box;
+    const box = this.data.detections[index] && this.data.detections[index].box;
     if (!box) return;
+    this.setData({ selectedIndex: index });
     await this.callIdentify({ fileId: this.data.photoFileId, box });
   },
 
-  /** 生成内容：确认为某只猫 */
-  async onConfirmCat(e: WechatMiniprogram.TouchEvent) {
+  /**
+   * 点结果卡片：直接进这只猫的档案
+   *
+   * 点第一张 = 确认（confirm），点第二/三张 = 纠错（correct）——
+   * 两者都是最有价值的反馈，不用额外再点一次「是它」。
+   */
+  onTapCard(e: WechatMiniprogram.TouchEvent) {
     const catId = String(e.currentTarget.dataset.catid || '');
     const rank = Number(e.currentTarget.dataset.rank || 0);
     if (!catId) return;
     this.sendFeedback(rank === 0 ? 'confirm' : 'correct', catId, rank);
-    showToast('已记录，谢谢！', 'success');
     wx.navigateTo({ url: `${ROUTES.CAT_DETAIL}?catId=${catId}` });
   },
 
-  /** 不是任何一只 */
-  onRejectAll() {
-    const top1 = this.data.topK[0];
-    this.sendFeedback('reject', '', 0, top1 ? [top1.catId] : []);
-    showToast('已记录');
-  },
-
-  /** 去建档（带上这张图） */
+  /** 建档：记录「都不是」并带着这张图去新建档案 */
   onCreateNew() {
     this.sendFeedback('new_cat', '', 0);
     if (this.data.photoFileId) {

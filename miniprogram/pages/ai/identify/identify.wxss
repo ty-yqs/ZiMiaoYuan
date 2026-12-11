@@ -308,3 +308,23 @@
   line-height: 70rpx;
   height: 70rpx;
 }
+
+/* ===== 结果卡片：整块可点 ===== */
+.card-hover {
+  background: #F7FBF9;
+}
+
+.card-go {
+  flex-shrink: 0;
+  margin-left: 12rpx;
+  font-size: 40rpx;
+  color: #C4C4C4;
+  line-height: 1;
+}
+
+.tap-hint {
+  text-align: center;
+  font-size: 23rpx;
+  color: #A8A8A8;
+  margin: 18rpx 0 4rpx;
+}

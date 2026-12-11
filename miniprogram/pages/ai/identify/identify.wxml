@@ -57,11 +57,10 @@
         </view>
       </view>
     </view>
+    <view class="tap-hint">点一下要识别的那只猫</view>
+
     <view class="actions">
-      <button class="btn-primary" bindtap="onConfirmPick" disabled="{{selectedIndex < 0}}">
-        {{selectedIndex < 0 ? '先点一只猫' : '识别第 ' + (selectedIndex + 1) + ' 只'}}
-      </button>
-      <button class="btn-ghost" bindtap="onReset">重新拍一张</button>
+      <button class="btn-ghost" bindtap="onReset">再拍一张</button>
     </view>
   </block>
 
@@ -83,9 +82,12 @@
       没认出来，可能是新来的猫
     </view>
 
-    <!-- Top-K 卡片 -->
+    <!-- Top-K 卡片：整块可点，直接进这只猫的档案 -->
     <view class="cards">
-      <view wx:for="{{topK}}" wx:key="catId" class="card {{index === 0 ? 'card-first' : ''}}">
+      <view wx:for="{{topK}}" wx:key="catId"
+            class="card {{index === 0 ? 'card-first' : ''}}"
+            hover-class="card-hover"
+            data-catid="{{item.catId}}" data-rank="{{index}}" bindtap="onTapCard">
         <image class="avatar" src="{{item.avatarLocal}}" mode="aspectFill" />
         <view class="card-body">
           <view class="card-row">
@@ -101,21 +103,15 @@
             <view class="score-fill" style="width: {{item.score * 100}}%;"></view>
           </view>
         </view>
+        <text class="card-go">›</text>
       </view>
     </view>
 
+    <view class="tap-hint">点卡片直接看它的档案</view>
+
     <view class="actions">
-      <button wx:if="{{topK.length}}" class="btn-primary"
-              data-catid="{{topK[0].catId}}" data-rank="0" bindtap="onConfirmCat">
-        是它，查看档案
-      </button>
-      <button wx:if="{{topK.length > 1}}" class="btn-ghost"
-              data-catid="{{topK[1].catId}}" data-rank="1" bindtap="onConfirmCat">
-        其实是「{{topK[1].catName}}」
-      </button>
-      <button class="btn-ghost" bindtap="onRejectAll">都不是</button>
-      <button class="btn-link" bindtap="onCreateNew">都不是，帮它建档 →</button>
-      <button class="btn-plain" bindtap="onReset">再拍一张</button>
+      <button class="btn-primary" bindtap="onCreateNew">建 档</button>
+      <button class="btn-ghost" bindtap="onReset">再拍一张</button>
     </view>
   </block>
 
@@ -128,9 +124,9 @@
     </view>
     <view class="verdict verdict-unknown">没看到猫，把猫拍全一点再试</view>
     <view class="actions">
-      <button class="btn-primary" bindtap="onReset">重拍一张</button>
-      <button class="btn-ghost" bindtap="onAllowFullImage">照片里有猫，按整图识别</button>
-      <button class="btn-link" bindtap="onCreateNew">这是只新猫，去建档 →</button>
+      <button class="btn-primary" bindtap="onCreateNew">建 档</button>
+      <button class="btn-ghost" bindtap="onReset">再拍一张</button>
+      <button class="btn-plain" bindtap="onAllowFullImage">照片里确实有猫？按整图识别</button>
     </view>
   </block>
 
