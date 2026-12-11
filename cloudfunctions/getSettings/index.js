@@ -19,11 +19,26 @@ const DEFAULTS = { feedOpen: true, recordsOpen: true, notesOpen: true, guestBrow
  * 不写进 settings 的原因：manageSettings 是整文档 set，
  * 把派生值塞进去会被任何一次开关保存覆盖。
  */
+/** 识猫就绪所需的 meta 字段（与 cloudfunctions/common/reid/config.js 的 READY_FIELDS 保持一致） */
+const REID_META_COLLECTION = 'reid_index_meta';
+const REID_META_ID = 'active';
+const REID_READY_FIELDS = ['modelFileId', 'detectorFileId', 'packFileId'];
+const SHA256_RE = /^[0-9a-f]{64}$/i;
+
+/**
+ * 识猫是否就绪
+ *
+ * 判定必须与 cloudfunctions/common/reid 的 engine.readMeta + db.isReidReady 完全一致：
+ * 早期这里只判 modelFileId + packFileId（漏了 detector、也没校验 sha），
+ * 导致「前端入口已开、真调用却返回 REID_NOT_READY」。
+ */
 async function isReidReady() {
   try {
-    const res = await getCollection('reid_index_meta').doc('active').get();
+    const res = await getCollection(REID_META_COLLECTION).doc(REID_META_ID).get();
     const m = res && res.data;
-    return !!(m && m.modelFileId && m.packFileId);
+    if (!m) return false;
+    for (const f of REID_READY_FIELDS) if (!m[f]) return false;
+    return SHA256_RE.test(String(m.modelSha256 || '')) && SHA256_RE.test(String(m.detectorSha256 || ''));
   } catch (e) {
     return false;
   }

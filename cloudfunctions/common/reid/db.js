@@ -5,7 +5,7 @@
  * 这里同时提供管理后台 token 校验（复用现有 adminTokens 集合口径）。
  */
 
-const { COLLECTIONS, META_ID, SETTINGS_ID, ERROR_CODES, LIMITS } = require('./config');
+const { COLLECTIONS, META_ID, SETTINGS_ID, ERROR_CODES, LIMITS, READY_FIELDS } = require('./config');
 const { ReIdError } = require('./response');
 
 let cloud = null;
@@ -53,12 +53,26 @@ async function readSettings(database = getDB()) {
   }
 }
 
-/** meta 是否就绪（派生 reidReady，不写进 settings） */
+/**
+ * meta 是否就绪（派生 reidReady，不写进 settings）
+ *
+ * **必须与 engine.readMeta 的判定完全一致**，否则会出现「前端入口已打开、
+ * 但真去调用返回 REID_NOT_READY」。唯一真源在 config 里的 READY_FIELDS。
+ */
+function isReidReady(m) {
+  if (!m) return false;
+  for (const f of READY_FIELDS) {
+    if (!m[f]) return false;
+  }
+  // engine 还要求两个 sha256 合法，缺了会拒绝加载
+  return /^[0-9a-f]{64}$/i.test(String(m.modelSha256 || ''))
+    && /^[0-9a-f]{64}$/i.test(String(m.detectorSha256 || ''));
+}
+
 async function isReady(database = getDB()) {
   try {
     const res = await database.collection(COLLECTIONS.META).doc(META_ID).get();
-    const m = res && res.data;
-    return !!(m && m.modelFileId && m.packFileId);
+    return isReidReady(res && res.data);
   } catch (e) {
     return false;
   }
@@ -67,12 +81,17 @@ async function isReady(database = getDB()) {
 /** 管理后台 token 校验（与 managePosters 同一套 adminTokens） */
 async function requireAdmin(event = {}) {
   const db = getDB();
-  if (event && event.token) {
+  // 只接受字符串 token：否则对象会被当成查询条件（把用户输入当查询表达式用）
+  if (event && typeof event.token === 'string' && event.token) {
     try {
       const res = await db.collection('adminTokens').where({ token: event.token }).limit(1).get();
       const t = (res.data || [])[0];
       if (!t) return null;
-      if (new Date(t.expiresAt).getTime() < Date.now()) return null;
+      // 过期判断必须 fail-closed：
+      // 旧写法 `new Date(undefined).getTime() < now` 为 `NaN < now === false`，
+      // 于是「没有 expiresAt 的 token 永不过期」——拿到一个就是永久运维权限。
+      const exp = new Date(t.expiresAt).getTime();
+      if (!Number.isFinite(exp) || exp <= Date.now()) return null;
       return { username: t.username, via: 'token' };
     } catch (e) {
       return null;
@@ -198,6 +217,7 @@ module.exports = {
   getOpenId,
   readSettings,
   isReady,
+  isReidReady,
   requireAdmin,
   logQuery,
   saveFeedback,

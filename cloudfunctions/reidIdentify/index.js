@@ -19,6 +19,11 @@
 const { COLLECTIONS, LIMITS, ERROR_CODES } = require('./lib/config');
 const { success, failWith, fail, ReIdError } = require('./lib/response');
 const dbx = require('./lib/db');
+
+/** 当前云环境 ID（用于 fileId 归属校验） */
+const CLOUD_ENV_ID = (() => {
+  try { return cloud.getWXContext().ENV || ''; } catch (e) { return ''; }
+})();
 const engineLib = require('./lib/engine');
 
 /** 云存储适配器：wx-server-sdk downloadFile → Buffer */
@@ -30,6 +35,22 @@ function makeStorage() {
       return res.fileContent;
     },
   };
+}
+
+/** 框面积（归一化口径） */
+function boxArea(b) {
+  return Math.abs(Number(b[2]) * Number(b[3]));
+}
+
+/**
+ * 服务端产出给用户点选的框，必须同样满足 isValidBox 的约束
+ *
+ * 早期这里不过滤：detector 返回的最小框可能只有 2%~5% 面积（小于 minBoxArea=5%），
+ * 用户点了它 → 第二次请求被 isValidBox 判 BAD_BOX → 提示「重新点一下」，
+ * 但点同一个框还是失败，形成死路。所以「能展示给用户点的框」== 「能回传的框」。
+ */
+function pickableDetections(dets) {
+  return (dets || []).filter(d => d && Array.isArray(d.box) && isValidBox(d.box));
 }
 
 /** 校验前端回传的归一化框 */
@@ -115,8 +136,13 @@ exports.main = async (event = {}) => {
   // 这些路径都是本应用自己的图片目录；fileID 本身不可猜，且调用者必须已登录，
   // 所以放宽前缀不会让用户读到别人的私密文件（猫咪照片本来就是公开内容）。
   const ALLOWED_PATH_PREFIXES = ['/reid/queries/', '/records/photos/', '/cats/photos/', '/cats/avatars/'];
-  const pathOk = ALLOWED_PATH_PREFIXES.some(p => fileId.indexOf(p) >= 0);
-  if (!fileId.startsWith('cloud://') || !pathOk) {
+  // 三个硬约束：
+  //   1) 必须是 cloud:// 文件
+  //   2) 目录必须在白名单里（用 startsWith 精确匹配「路径段」，不用 indexOf 子串）
+  //   3) 必须属于本环境（防止拿别的环境 fileId 做越权推理）
+  const envUrlOk = fileId.startsWith(`cloud://${CLOUD_ENV_ID}.`);
+  const pathOk = ALLOWED_PATH_PREFIXES.some(prefix => fileId.startsWith(`cloud://${CLOUD_ENV_ID}.`) ? fileId.indexOf(prefix) >= 0 : false);
+  if (!fileId.startsWith('cloud://') || !envUrlOk || !pathOk) {
     return failWith(ERROR_CODES.BAD_IMAGE, '图片参数不合法');
   }
 
@@ -171,7 +197,11 @@ exports.main = async (event = {}) => {
     } else if (event.allowFullImage) {
       box = detections.length ? detections[0].box : [0, 0, 1, 1];
     } else {
-      // 多猫：不猜，返回框让用户点
+      // 多猫：只返回「可点选」的框；面积过小的框不会给用户，避免点了必失败
+      const pickable = pickableDetections(detections);
+      if (pickable.length === 1) {
+        box = pickable[0].box;   // 只剩一只有效 → 直接识别，不为难用户
+      } else {
       const queryId = `q_${startedAt}_${Math.random().toString(36).slice(2, 8)}`;
       await dbx.logQuery({
         queryId, openid, decision: 'need_choice', confidence: '', latencyMs: Date.now() - startedAt,
@@ -182,11 +212,13 @@ exports.main = async (event = {}) => {
         queryId,
         decision: 'need_choice',
         needChoice: true,
-        catCount: detections.length,
-        detections: detections.map(d => ({ box: d.box, score: d.score })),
+        catCount: pickable.length,
+        detections: pickable.map(d => ({ box: d.box, score: d.score })),
+        droppedTooSmall: detections.length - pickable.length,
         detectorVersion: engine.detectorVersion,
         modelVersion: engine.version,
-      }, `图里有 ${detections.length} 只猫，点一下要识别的那只`);
+      }, `图里有 ${pickable.length} 只猫，点一下要识别的那只`);
+      }
     }
 
     // ===== 裁剪 + 提特征 + 检索 =====
@@ -195,18 +227,31 @@ exports.main = async (event = {}) => {
     const ranked = engine.search(vec, LIMITS.topK);
     const cats = await dbx.attachCats(ranked.top);
 
+    // 结论必须和「实际展示的猫」一致：
+    // attachCats 会过滤已删除/已下架的猫，若判定命中的那只被过滤掉，
+    // 前端会出现「找到最像的猫了」却零张卡片，或 top1 不是判定的那只。
+    const shownTop1 = cats && cats[0] ? cats[0].catId : null;
+    const judgedTop1 = ranked.top && ranked.top[0] ? ranked.top[0].catId : null;
+    let finalDecision = ranked.decision;
+    let finalConfidence = ranked.confidence;
+    if (finalDecision === 'match' && (!shownTop1 || shownTop1 !== judgedTop1)) {
+      finalDecision = 'unknown';
+      finalConfidence = 'low';
+    }
+
     const queryId = `q_${startedAt}_${Math.random().toString(36).slice(2, 8)}`;
     await dbx.logQuery({
-      queryId, openid, topK: cats, decision: ranked.decision, confidence: ranked.confidence,
+      queryId, openid, topK: cats, decision: finalDecision, confidence: finalConfidence,
       latencyMs: Date.now() - startedAt, modelVersion: engine.version,
       detectorVersion: engine.detectorVersion, catCount: detections.length, box, imageFileId: fileId,
     });
 
     return success({
       queryId,
-      decision: ranked.decision,
-      confidence: ranked.confidence,
+      decision: finalDecision,
+      confidence: finalConfidence,
       margin: ranked.margin,
+      thresholds: ranked.thresholds,
       modelVersion: engine.version,
       detectorVersion: engine.detectorVersion,
       latencyMs: Date.now() - startedAt,

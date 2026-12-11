@@ -30,6 +30,10 @@ function sha256(buf) {
  * 读 meta（进程内 30s 缓存；换模型/索引后最多 30s 生效）
  * @param {object} db cloudbase/wx database 实例
  */
+function isSha256(v) {
+  return typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v);
+}
+
 async function readMeta(db, { force = false } = {}) {
   const now = Date.now();
   if (!force && metaCache.meta && now - metaCache.at < META_TTL_MS) return metaCache.meta;
@@ -39,6 +43,14 @@ async function readMeta(db, { force = false } = {}) {
     // 注意：packFileId 允许为空（首次 bootstrap 后、Worker 建索引前），
     // 只要模型和检测器就位就能跑检测/提特征；search 会单独校验 pack。
     if (!meta || !meta.modelFileId || !meta.detectorFileId) {
+      metaCache = { at: now, meta: null };
+      return null;
+    }
+    // 必须同时有 sha256：加载时要用它做完整性校验、也用它做本地缓存键。
+    // 缺 sha 时 ensureLocalFile 会跳过校验，onnx session 缓存键也会撞到一起
+    // （检测器 session 被当成提特征 session 复用，报无法定位的 shape 错误）。
+    if (!isSha256(meta.modelSha256) || !isSha256(meta.detectorSha256)) {
+      console.error('[reid/engine] meta 缺少合法 modelSha256/detectorSha256，拒绝加载');
       metaCache = { at: now, meta: null };
       return null;
     }
@@ -96,6 +108,11 @@ async function ensurePack(storage, cacheDir, meta) {
   const pack = JSON.parse(json);
 
   if (!pack.cats || !Array.isArray(pack.cats)) throw new Error('索引包格式错误: 缺少 cats');
+  if (!pack.format) throw new Error('索引包格式错误: 缺少 format');
+  const wantDim = Number(meta.dim || DEFAULTS.dim);
+  if (pack.dim != null && Number(pack.dim) !== wantDim) {
+    throw new ReIdError(`索引包维度(${pack.dim})与 meta(${wantDim}) 不一致`, ERROR_CODES.UNAVAILABLE, { retryable: true });
+  }
   if (pack.modelVersion !== meta.modelVersion) {
     throw new ReIdError('索引包与模型版本不一致', ERROR_CODES.UNAVAILABLE, { retryable: true });
   }
@@ -106,6 +123,16 @@ async function ensurePack(storage, cacheDir, meta) {
   for (const cat of pack.cats) {
     cat.vecs = (cat.vecs || []).map(v => (v instanceof Float32Array ? v : Float32Array.from(v)));
     if (cat.centroid) cat.centroid = cat.centroid instanceof Float32Array ? cat.centroid : Float32Array.from(cat.centroid);
+    // 维度必须逐条校验：dot() 在长度不一致时会静默截断，返回「看着合理的假分数」，
+    // 排序和拒识全部失真却没有任何报错。
+    for (const v of cat.vecs) {
+      if (v.length !== wantDim) {
+        throw new ReIdError(`索引包向量维度异常(${v.length} != ${wantDim})，索引与模型不匹配`, ERROR_CODES.UNAVAILABLE, { retryable: true });
+      }
+    }
+    if (cat.centroid && cat.centroid.length !== wantDim) {
+      throw new ReIdError(`索引包质心维度异常(${cat.centroid.length} != ${wantDim})`, ERROR_CODES.UNAVAILABLE, { retryable: true });
+    }
   }
   return pack;
 }
@@ -115,11 +142,19 @@ async function getEngine({ db, storage, cacheDir = onnx.cacheDir }) {
   const meta = await readMeta(db);
   if (!meta) throw new ReIdError('识猫功能正在准备中', ERROR_CODES.NOT_READY);
 
+  // 签名必须覆盖**所有**被闭包进 engine 的参数：只改阈值/裁剪边距而不动版本号时，
+  // 签名不变会让热实例一直用旧参数（实测：后台校准完阈值，线上长时间仍是旧值，
+  // 且不同实例行为不一致）。这些字段变了就必须重建 engine。
   const signature = [
     meta.modelVersion, meta.modelSha256,
     meta.detectorVersion, meta.detectorSha256,
     meta.packSha256 || '',
     meta.packFileId || '',
+    meta.dim, meta.inputSize,
+    meta.detectorFormat, meta.detectorInputSize, meta.detectorConf, meta.nmsIou, meta.cropMargin,
+    meta.tauAbs, meta.tauMargin, meta.tauHigh, meta.blendMaxCentroid,
+    JSON.stringify(meta.mean || null), JSON.stringify(meta.std || null),
+    meta.updatedAt ? new Date(meta.updatedAt).getTime() : '',
   ].join('|');
 
   if (engineCache.signature === signature && engineCache.promise) {

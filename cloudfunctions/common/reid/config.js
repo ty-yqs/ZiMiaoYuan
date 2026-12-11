@@ -25,6 +25,15 @@ const COLLECTIONS = {
 };
 
 const META_ID = 'active';
+
+/**
+ * 「一个可用的识猫索引」必须齐备的 meta 字段（唯一真源）
+ *
+ * db.isReady / getSettings.reidReady / engine.readMeta 三处必须共用这一份，
+ * 否则会出现「前端入口已开、调用却报 NOT_READY」这类自相矛盾。
+ */
+const READY_FIELDS = ['modelFileId', 'detectorFileId', 'packFileId'];
+
 const SYNC_STATE_ID = 'state';
 const SETTINGS_ID = 'global';
 
@@ -122,6 +131,7 @@ const TTL_FIELDS = {
 };
 
 module.exports = {
+  READY_FIELDS,
   COLLECTIONS,
   META_ID,
   SYNC_STATE_ID,
