@@ -221,7 +221,10 @@ exports.main = async (event = {}) => {
         const model = (res.data || [])[0];
         if (!model) return fail('找不到该版本');
         if (!model.metaSnapshot) return fail('该版本缺少可回滚的 meta 快照');
-        const snapshot = { ...model.metaSnapshot, _id: META_ID, updatedAt: nowDate(), promotedBy: admin.username || '' };
+        // 注意：doc(id).set 的 data 里**不能带 _id**（会报 "不能更新_id的值"），
+        // 主键由 .doc(META_ID) 指定。之前把 _id 塞进 snapshot，导致切版本/回滚直接失败。
+        const snapshot = { ...model.metaSnapshot, updatedAt: nowDate(), promotedBy: admin.username || '' };
+        delete snapshot._id;
         await db.collection(COLLECTIONS.META).doc(META_ID).set({ data: snapshot });
 
         // 同步 status：被切到的那一版 active，其它同类型一律 candidate
