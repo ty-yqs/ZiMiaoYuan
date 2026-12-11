@@ -251,7 +251,7 @@ Page({
     if (!catId) return;
     this.sendFeedback(rank === 0 ? 'confirm' : 'correct', catId, rank);
     showToast('已记录，谢谢！', 'success');
-    wx.navigateTo({ url: `${ROUTES.CAT_DETAIL}?id=${catId}` });
+    wx.navigateTo({ url: `${ROUTES.CAT_DETAIL}?catId=${catId}` });
   },
 
   /** 不是任何一只 */
