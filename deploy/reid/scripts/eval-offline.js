@@ -19,6 +19,7 @@ const path = require('path');
 const { loadConfig } = require(path.join(__dirname, '../../reid-worker/lib/env'));
 const tcb = require(path.join(__dirname, '../../reid-worker/lib/tcb'));
 const { COLLECTIONS, META_ID } = require(path.join(__dirname, '../../reid-worker/lib/reid/config'));
+const evalSplit = require(path.join(__dirname, '../../reid-worker/lib/evalSplit'));
 
 const cfg = loadConfig();
 
@@ -63,8 +64,36 @@ async function main() {
   const meta = (await db.collection(COLLECTIONS.META).doc(META_ID).get()).data;
   if (!meta) { console.error('meta 未初始化'); process.exit(2); }
 
-  const rows = await fetchAllVectors(meta);
-  if (rows.length < 5) { console.error(`向量太少: ${rows.length}`); process.exit(2); }
+  const allRows = await fetchAllVectors(meta);
+  if (allRows.length < 5) { console.error(`向量太少: ${allRows.length}`); process.exit(2); }
+
+  // ===== 两种口径 =====
+  // fixed：只拿「固定评估集的照片」当 query（这些照片不在训练集里），跨版本可比 ← 推荐
+  // loo  ：留一（query 也在库里），偏乐观，只用于横向看趋势
+  // 默认优先 fixed（若评估集存在且覆盖够），可用 --mode=loo 强制
+  const split = await evalSplit.loadSplit();
+  const forcedMode = String(arg('mode', ''));
+  let mode = forcedMode || (split && split.items.length >= 10 ? 'fixed' : 'loo');
+  if (forcedMode === 'fixed' && !split) {
+    console.error('没有固定评估集，先跑一次训练（会自动创建），或用 --mode=loo');
+    process.exit(2);
+  }
+
+  let rows = allRows;
+  let queryKeys = null;   // null = 留一模式
+  if (mode === 'fixed') {
+    const want = new Set(split.items.map(i => `${i.catId}|${i.fileId}`));
+    queryKeys = want;
+    const covered = allRows.filter(r => want.has(`${r.catId}|${r.fileId}`));
+    if (covered.length < 10) {
+      console.warn(`固定评估集覆盖不足（${covered.length}/${want.size} 张已在索引里），回退留一模式`);
+      mode = 'loo';
+      queryKeys = null;
+    } else {
+      console.log(`评估口径: fixed（固定评估集 ${covered.length}/${want.size} 张 query，跨版本可比）`);
+    }
+  }
+  if (mode === 'loo') console.log('评估口径: loo（留一，query 也在库中，偏乐观）');
 
   const dim = rows[0].vec.length;
   const vecs = rows.map(r => Float32Array.from(r.vec));
@@ -77,6 +106,7 @@ async function main() {
 
   const blend = Number(meta.blendMaxCentroid != null ? meta.blendMaxCentroid : 0.8);
 
+  let evalHits = 0;
   const rank1Hits = [];
   const rank3Hits = [];
   const apList = [];
@@ -85,11 +115,14 @@ async function main() {
   const top1Margins = [];
 
   for (let i = 0; i < vecs.length; i++) {
+    if (queryKeys && !queryKeys.has(`${catIds[i]}|${fileIds[i]}`)) continue;
     const q = vecs[i];
     const scored = [];
     for (let j = 0; j < vecs.length; j++) {
       if (j === i) continue;
       if (fileIds[j] === fileIds[i]) continue; // 同一张图不算
+      // fixed 模式下 gallery 排除所有评估集照片：模拟「训练时没见过这些图」
+      if (queryKeys && queryKeys.has(`${catIds[j]}|${fileIds[j]}`)) continue;
       scored.push({ idx: j, s: dot(q, vecs[j]) });
     }
     if (!scored.length) continue;
@@ -120,18 +153,20 @@ async function main() {
     // UI 只展示 Top-3，所以统计口径也用 Rank-3（Rank-5 对产品没有意义）
     if (pos >= 0 && pos < 3) rank3Hits.push(i);
     apList.push(pos >= 0 ? 1 / (pos + 1) : 0);
+    evalHits++;
     if (ranked.length > 1) top1Margins.push(ranked[0][1] - ranked[1][1]);
   }
 
-  const n = vecs.length;
+  const n = evalHits;
   const rank1 = rank1Hits.length / n;
   const rank3 = rank3Hits.length / n;
   const mAP = apList.reduce((a, b) => a + b, 0) / n;
 
-  console.log('================ 留一交叉验证（Leave-One-Out） ================');
+  console.log(`================ 识别评估（${mode === 'fixed' ? '固定评估集' : '留一交叉验证'}） ================`);
   console.log(`模型        : ${meta.modelVersion}`);
   console.log(`检测器      : ${meta.detectorVersion}`);
-  console.log(`向量/猫     : ${n} 条 / ${Object.keys(perCat).length} 只猫（平均 ${(n / Object.keys(perCat).length).toFixed(2)} 张/猫）`);
+  console.log(`库内向量    : ${allRows.length} 条 / ${Object.keys(perCat).length} 只猫`);
+  console.log(`评估 query  : ${n} 张${mode === 'fixed' ? `（固定评估集，fingerprint ${String(split.fingerprint).slice(0, 12)}）` : ''}`);
   console.log('');
   console.log(`打分公式    : ${blend}×maxPhoto + ${(1 - blend).toFixed(2)}×centroid（与线上一致）`);
   console.log(`Rank-1      : ${(rank1 * 100).toFixed(1)}%`);
@@ -161,6 +196,8 @@ async function main() {
       evalRank3: Number(rank3.toFixed(4)),
       evalMAP: Number(mAP.toFixed(4)),
       evalCount: n,
+      evalMode: mode,
+      evalSplitFingerprint: mode === 'fixed' ? String(split.fingerprint || '') : '',
       evalAt: new Date(),
     };
     // meta 上只写 eval*，绝不覆盖 val*（门禁用 valMAP 比较，混用会误拒新模型）

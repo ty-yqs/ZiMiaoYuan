@@ -64,15 +64,21 @@ function localImagePath(cfg, fileId) {
 
 /**
  * 从 reid_photos 里选出可用于训练的行
- * @returns {{picked: Array, totalRows: number, multiCatExcluded: number, usable: number}}
+ * @param {Array} rows
+ * @param {object} cfg
+ * @param {Set<string>} [excludeFileIds] 要排除的照片（固定评估集的 query 照片）
+ * @returns {{picked: Array, totalRows: number, multiCatExcluded: number, usable: number, evalExcluded: number}}
  */
-function selectRows(rows, cfg) {
+function selectRows(rows, cfg, excludeFileIds) {
   const cap = Math.max(1, Number(cfg.maxPhotosPerCat || 20));
   const multiCatExcluded = rows.filter(r => Number(r.catCount || 0) > 1).length;
+  const ex = excludeFileIds || new Set();
+  const evalExcluded = rows.filter(r => ex.has(r.fileId)).length;
 
   const usable = rows.filter(r => {
     if (!r.box) return false;
     if (Number(r.catCount || 0) > 1) return false;                 // ← 多猫图不训练
+    if (ex.has(r.fileId)) return false;                            // ← 固定评估集的照片不训练
     if (r.reviewStatus === REVIEW.EXCLUDED) return false;
     return r.quality === QUALITY.OK
       || r.reviewStatus === REVIEW.APPROVED
@@ -90,7 +96,7 @@ function selectRows(rows, cfg) {
     for (const r of pickNewest(list, cap)) picked.push({ catId, fileId: r.fileId, box: r.box });
   }
 
-  return { picked, totalRows: rows.length, multiCatExcluded, usable: usable.length, cats: byCat.size };
+  return { picked, totalRows: rows.length, multiCatExcluded, usable: usable.length, cats: byCat.size, evalExcluded };
 }
 
 /**
@@ -125,12 +131,16 @@ function computeSignature(picked) {
   return sha1(parts.join('|'));
 }
 
-/** 拉当前可用于训练的数据并计算指纹（不下载图片） */
-async function loadTrainingSet(cfg) {
+/**
+ * 拉当前可用于训练的数据并计算指纹（不下载图片）
+ * @param {object} cfg
+ * @param {{excludeFileIds?: Set<string>}} [opts] 传固定评估集照片则从训练集剔除
+ */
+async function loadTrainingSet(cfg, opts = {}) {
   const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {}, {
     fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, catCount: true, active: true },
   });
-  const sel = selectRows(rows, cfg);
+  const sel = selectRows(rows, cfg, opts.excludeFileIds);
   const signature = computeSignature(sel.picked);
   return {
     signature,
@@ -138,6 +148,7 @@ async function loadTrainingSet(cfg) {
     cats: sel.cats,
     totalRows: sel.totalRows,
     multiCatExcluded: sel.multiCatExcluded,
+    evalExcluded: sel.evalExcluded,
     picked: sel.picked,
   };
 }

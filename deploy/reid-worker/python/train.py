@@ -123,6 +123,46 @@ def split_items(items, seed=42, val_ratio=0.2):
     return train, val
 
 
+def split_by_eval_set(items, eval_split_path):
+    """
+    用**固定评估集**切分，而不是每次随机 20%。
+
+    为什么必须改：随机切分让每个版本的评估照片都不一样，
+    「0.7141 vs 0.681」这种差异可能只是划分不同（val 仅 58 张、标准误 0.06，
+    两版差值 z=0.39），完全无法判断模型好坏。固定留出集后，
+    所有版本的 Rank-1/3 都算在同一批照片上，指标才可比、门禁才有意义。
+
+    评估集里的照片由 Node 端保证「不在训练清单里」；
+    这里再兜一层：清单里没出现的评估照片（数据变了/被删）直接跳过并告警。
+    """
+    with open(eval_split_path, "r", encoding="utf-8") as f:
+        split = json.load(f)
+
+    by_cat = {}
+    for it in items:
+        by_cat.setdefault(it["catId"], []).append(it)
+
+    # 评估照片 -> 该猫在 items 里的样本（按 fileId 末段匹配 path）
+    def path_has(path, file_id):
+        tail = file_id.rsplit("/", 1)[-1]
+        return tail in path
+
+    eval_items, used_ids = [], set()
+    missing = 0
+    for row in split.get("items", []):
+        cat_id, file_id = row.get("catId"), row.get("fileId")
+        lst = by_cat.get(cat_id) or []
+        hit = next((it for it in lst if path_has(it["path"], file_id)), None)
+        if hit is None:
+            missing += 1
+            continue
+        eval_items.append(hit)
+        used_ids.add(id(hit))
+
+    train_items = [it for it in items if id(it) not in used_ids]
+    return train_items, eval_items, split, missing
+
+
 def embed_items(model, items, cat2idx, input_size, device, batch_size=16):
     """批量提特征（eval 模式，已 L2 归一化）"""
     model.eval()
@@ -215,6 +255,7 @@ def main():
     ap.add_argument("--freeze-epochs", type=int, default=3)
     ap.add_argument("--init-model", default="imagenet", choices=["imagenet", "warm"])
     ap.add_argument("--warm-ckpt", default="")
+    ap.add_argument("--eval-split", default="", help="固定评估集 json（不传则回退随机切分）")
     args = ap.parse_args()
 
     set_seed(args.seed)
@@ -233,7 +274,22 @@ def main():
     if len(items) < 8 or num_classes < 2:
         raise SystemExit(f"数据不足：items={len(items)} classes={num_classes}")
 
-    train_items, val_items = split_items(items, seed=args.seed)
+    eval_meta = {"mode": "random", "fingerprint": "", "missing": 0}
+    if args.eval_split and os.path.exists(args.eval_split):
+        train_items, val_items, split_doc, missing = split_by_eval_set(items, args.eval_split)
+        eval_meta = {
+            "mode": "fixed",
+            "fingerprint": split_doc.get("fingerprint", ""),
+            "missing": missing,
+            "splitCats": split_doc.get("cats", 0),
+            "splitPhotos": split_doc.get("photoCount", 0),
+        }
+        print(f"[train] 使用固定评估集: {len(val_items)} 张 query（缺失 {missing} 张）", flush=True)
+        if missing:
+            print(f"[train] WARN 有 {missing} 张评估照片不在当前数据里（可能被删除/重检失败），指标覆盖会偏小", flush=True)
+    else:
+        train_items, val_items = split_items(items, seed=args.seed)
+        print("[train] WARN 未提供固定评估集，回退到随机切分 —— 本版指标与历史版本不可横向比较", flush=True)
     print(f"[train] items={len(items)} classes={num_classes} train={len(train_items)} val={len(val_items)}", flush=True)
 
     model = ReIDNet(
@@ -324,6 +380,9 @@ def main():
         "embedDim": args.embed_dim,
         "onnxBytes": onnx_size,
         "datasetHash": manifest.get("datasetHash", ""),
+        "evalMode": eval_meta["mode"],
+        "evalSplitFingerprint": eval_meta["fingerprint"],
+        "evalSplitMissing": eval_meta["missing"],
         "durationSec": round(time.time() - t0, 1),
         "device": str(device),
     }

@@ -1,0 +1,196 @@
+/**
+ * 固定留出评估集（fixed eval split）
+ *
+ * 解决什么问题：训练用 `train.py` 里的 `split_items()` **每次按 20% 随机切分**（seed 固定但数据变了
+ * 划分就变），所以「上一版的 val mAP」和「这一版的 val mAP」根本不在同一批照片上比。
+ * 实测：331 张时 val mAP 0.7141、335 张时 0.681，看着是退步，其实 val 只有 58 张、
+ * 标准误 0.06，两版差值 z=0.39 —— 统计上完全无法区分。用这种指标做质量门禁，
+ * 等于让随机数决定「哪个模型上线」。
+ *
+ * 做法：把「评估用照片」固化成一个持久清单（存云数据库 + 本地文件双份）：
+ *   1. 每只猫按 pHash/时间挑 1–2 张作为 query，**永不进入训练**，也**永不进入检索库**
+ *   2. 清单一旦生成就不再变（只允许新增猫时追加），保证跨版本可比
+ *   3. 训练时把这些照片从训练集里剔除
+ *   4. 评估时统一在这个 query 集上算 Rank-1/3/mAP，与版本无关
+ *
+ * 存储：集合 `reid_eval_split`，单文档 `active`：
+ *   { version, createdAt, photoIds: [...], byCat: { catId: [fileId, ...] }, items, cats }
+ */
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const { COLLECTIONS } = require('./reid/config');
+const tcb = require('./tcb');
+const log = require('./log')('evalsplit');
+
+const SPLIT_ID = 'active';
+const COLLECTION = 'reid_eval_split';
+
+/** 每只猫留几张做评估：1–2 张（太少没统计意义，太多训练数据不够） */
+const PER_CAT_MIN = 1;
+const PER_CAT_MAX = 2;
+
+function sha1(s) { return crypto.createHash('sha1').update(s).digest('hex'); }
+
+/** 读取已固化的评估集（没有则返回 null） */
+async function loadSplit() {
+  try {
+    const res = await tcb.coll(COLLECTION).doc(SPLIT_ID).get();
+    const d = res.data;
+    if (!d || !Array.isArray(d.items)) return null;
+    return d;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 创建评估集（只在不存在时创建；已存在就直接返回，保证跨版本可比）
+ *
+ * 选择规则：
+ *   - 只从「有 ok 检测记录」的照片里选（否则评估跑不了）
+ *   - 每只猫按时间取**最早的 1–2 张**（越早越可能带独特角度；且新照片能全用于训练）
+ *   - 每只猫至少留 1 张在训练集：若某猫只有 1 张可用，就**不选它**（否则它无法训练）
+ */
+async function ensureSplit({ force = false } = {}) {
+  if (!force) {
+    const existed = await loadSplit();
+    if (existed) return { split: existed, created: false };
+  }
+
+  const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {},
+    { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, catCount: true } });
+
+  const usable = rows.filter(r => r.box
+    && Number(r.catCount || 0) <= 1
+    && r.reviewStatus !== 'excluded'
+    && (r.quality === 'ok' || r.reviewStatus === 'approved' || r.reviewStatus === 'provisional'));
+
+  const byCat = new Map();
+  for (const r of usable) {
+    if (!byCat.has(r.catId)) byCat.set(r.catId, []);
+    byCat.get(r.catId).push(r);
+  }
+
+  const items = [];
+  const picks = {};
+  for (const [catId, list] of byCat) {
+    // 至少留 2 张才能「1 张评估 + 1 张训练」
+    if (list.length < 2) continue;
+    list.sort((a, b) => {
+      const ta = Number((String(a.fileId).match(/(\d{10,13})/) || [])[1] || 0);
+      const tb = Number((String(b.fileId).match(/(\d{10,13})/) || [])[1] || 0);
+      return ta - tb;
+    });
+    const k = Math.min(PER_CAT_MAX, Math.max(PER_CAT_MIN, Math.floor(list.length * 0.2)));
+    // 不能把整只猫都抽走：至少给它留 1 张
+    const take = Math.min(k, list.length - 1);
+    if (take <= 0) continue;
+    picks[catId] = list.slice(0, take).map(r => r.fileId);
+    for (const f of picks[catId]) items.push({ catId, fileId: f });
+  }
+
+  if (!items.length) {
+    log.warn('可用于评估的照片不足，评估集未生成');
+    return { split: null, created: false, reason: 'no_data' };
+  }
+
+  const doc = {
+    _id: SPLIT_ID,
+    version: 1,
+    createdAt: new Date(),
+    strategy: `每猫按时间取最早 1–2 张，永不进训练/检索库`,
+    items,
+    byCat: picks,
+    cats: Object.keys(picks).length,
+    photoCount: items.length,
+    fingerprint: sha1(items.map(i => `${i.catId}:${i.fileId}`).sort().join('|')),
+  };
+  await tcb.coll(COLLECTION).doc(SPLIT_ID).set({ data: doc });
+  log.info(`评估集已固化：${doc.photoCount} 张 / ${doc.cats} 只猫  fingerprint=${doc.fingerprint.slice(0, 12)}`);
+  return { split: doc, created: true };
+}
+
+/** 评估集里的照片 fileId 集合（训练/建库要排除） */
+function splitFileIds(split) {
+  const set = new Set();
+  for (const it of (split && split.items) || []) set.add(it.fileId);
+  return set;
+}
+
+/** 评估集里某只猫的 fileId 集合 */
+function splitFileIdsByCat(split) {
+  const m = new Map();
+  for (const it of (split && split.items) || []) {
+    if (!m.has(it.catId)) m.set(it.catId, new Set());
+    m.get(it.catId).add(it.fileId);
+  }
+  return m;
+}
+
+/**
+ * 增量补新猫：已有猫的评估照片永不变，只有「新出现、且照片≥2」的猫才追加。
+ * 这样既保证老版本可比，又不会让新猫被排除在评估之外。
+ */
+async function topUpSplit() {
+  const existed = await loadSplit();
+  if (!existed) return ensureSplit();
+  const already = new Set(existed.items.map(i => i.catId));
+
+  const rows = await tcb.fetchAll(COLLECTIONS.PHOTOS, {},
+    { fields: { catId: true, fileId: true, box: true, quality: true, reviewStatus: true, catCount: true } });
+  const usable = rows.filter(r => r.box
+    && Number(r.catCount || 0) <= 1
+    && r.reviewStatus !== 'excluded'
+    && (r.quality === 'ok' || r.reviewStatus === 'approved' || r.reviewStatus === 'provisional'));
+
+  const byCat = new Map();
+  for (const r of usable) {
+    if (!byCat.has(r.catId)) byCat.set(r.catId, []);
+    byCat.get(r.catId).push(r);
+  }
+
+  const added = [];
+  for (const [catId, list] of byCat) {
+    if (already.has(catId)) continue;
+    if (list.length < 2) continue;
+    list.sort((a, b) => String(a.fileId).localeCompare(String(b.fileId)));
+    const take = Math.min(PER_CAT_MAX, Math.max(PER_CAT_MIN, Math.floor(list.length * 0.2)), list.length - 1);
+    if (take <= 0) continue;
+    for (const r of list.slice(0, take)) added.push({ catId, fileId: r.fileId });
+    existed.byCat[catId] = list.slice(0, take).map(r => r.fileId);
+  }
+
+  if (!added.length) return { split: existed, created: false, added: 0 };
+
+  existed.items = existed.items.concat(added);
+  existed.cats = Object.keys(existed.byCat).length;
+  existed.photoCount = existed.items.length;
+  existed.updatedAt = new Date();
+  existed.fingerprint = sha1(existed.items.map(i => `${i.catId}:${i.fileId}`).sort().join('|'));
+  await tcb.coll(COLLECTION).doc(SPLIT_ID).set({ data: existed });
+  log.info(`评估集已补新猫：+${added.length} 张，现共 ${existed.photoCount} 张 / ${existed.cats} 只猫`);
+  return { split: existed, created: false, added: added.length };
+}
+
+/** 导出到本地（训练脚本可直接读，避免 Python 再连库） */
+function writeLocal(cfg, split) {
+  const dir = path.join(cfg.dataDir, 'manifests');
+  fs.mkdirSync(dir, { recursive: true });
+  const p = path.join(dir, 'eval-split.json');
+  fs.writeFileSync(p, JSON.stringify(split, null, 2));
+  return p;
+}
+
+module.exports = {
+  SPLIT_ID,
+  COLLECTION,
+  loadSplit,
+  ensureSplit,
+  topUpSplit,
+  splitFileIds,
+  splitFileIdsByCat,
+  writeLocal,
+};

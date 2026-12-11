@@ -17,6 +17,7 @@ const { spawn } = require('child_process');
 const { COLLECTIONS, QUALITY, REVIEW } = require('./reid/config');
 const tcb = require('./tcb');
 const dataset = require('./dataset');
+const evalSplit = require('./evalSplit');
 const log = require('./log')('trainer');
 const gpu = require('./gpu');
 
@@ -73,9 +74,14 @@ function makeVersion(repoRoot, modelSha256, at = new Date()) {
  * 准备训练集：把清洗通过的图下载到本地并写 manifest
  * @returns {Promise<{manifestPath:string, items:number, cats:number, datasetHash:string}>}
  */
-async function prepareDataset(cfg, meta, onProgress) {
+async function prepareDataset(cfg, meta, onProgress, opts = {}) {
+  // 固定评估集的照片**永不进训练**：否则下一版的「评估」其实是在训练集上打分，
+  // 指标会虚高且跨版本不可比（实测踩到：val 每次重新随机切分，0.714 vs 0.681 无法解释）。
+  const split = opts.evalSplit || await evalSplit.loadSplit();
+  const exclude = evalSplit.splitFileIds(split);
+
   // 选图规则统一在 lib/dataset.js（训练与每日检查共用同一套，避免口径漂移）
-  const set = await dataset.loadTrainingSet(cfg);
+  const set = await dataset.loadTrainingSet(cfg, { excludeFileIds: exclude });
   const picked = set.picked;
   const multiCatExcluded = set.multiCatExcluded;
   const byCat = new Map();
@@ -109,6 +115,9 @@ async function prepareDataset(cfg, meta, onProgress) {
     version: 1,
     datasetHash,
     dataSignature: set.signature,
+    // 评估集指纹一起写进清单：同一份清单 = 同一批训练图 + 同一批评估图，结果才可复现
+    evalSplitFingerprint: split ? split.fingerprint : '',
+    evalPhotoCount: split ? split.items.length : 0,
     createdAt: new Date().toISOString(),
     baseModelVersion: meta.modelVersion,
     detectorVersion: meta.detectorVersion,
@@ -119,7 +128,12 @@ async function prepareDataset(cfg, meta, onProgress) {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
 
   log.info(`数据集就绪: ${items.length} 张 / ${byCat.size} 只猫（新下载 ${downloaded}；已排除多猫图 ${multiCatExcluded} 张），hash=${datasetHash.slice(0, 12)}`);
-  return { manifestPath, items: items.length, cats: byCat.size, datasetHash, dataSignature: set.signature, multiCatExcluded };
+  return {
+    manifestPath, items: items.length, cats: byCat.size, datasetHash,
+    dataSignature: set.signature, multiCatExcluded,
+    evalExcluded: set.evalExcluded,
+    evalSplitFingerprint: split ? split.fingerprint : '',
+  };
 }
 
 /** 跑 Python 训练子进程（带超时） */
@@ -204,7 +218,18 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
   try {
     log.info(`选用 GPU #${gpuInfo.index}（空闲 ${gpuInfo.freeMb}MB, 利用率 ${gpuInfo.util}%）`);
 
-    const ds = await prepareDataset(cfg, meta, onProgress);
+    // 固定评估集：没有就创建（只创建一次，之后跨版本复用，保证指标可比）
+    const splitInfo = await evalSplit.ensureSplit();
+    const split = splitInfo.split;
+    if (split) {
+      log.info(`固定评估集：${split.items.length} 张 / ${split.cats} 只猫  fingerprint=${String(split.fingerprint).slice(0, 12)}`
+        + (splitInfo.created ? '（本次新建）' : '（复用）'));
+      evalSplit.writeLocal(cfg, split);
+    } else {
+      log.warn('固定评估集不可用（照片不足），本版指标与历史版本不可比');
+    }
+
+    const ds = await prepareDataset(cfg, meta, onProgress, { evalSplit: split });
     if (!ds.items) throw new Error('清洗后没有可训练的图（先去后台处理清洗队列）');
     if (ds.cats < 2) throw new Error(`类别太少（${ds.cats} 只猫），无法训练度量学习模型`);
 
@@ -243,10 +268,12 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     const epochs = epochsCfg;
     const inputSize = Number(meta.inputSize || 320);
 
+    const splitJson = split ? evalSplit.writeLocal(cfg, split) : '';
     await runPython(
       cfg,
       [
         '--manifest', ds.manifestPath,
+        ...(splitJson ? ['--eval-split', splitJson] : []),
         '--out', outDir,
         '--epochs', String(epochs),
         '--input-size', String(inputSize),
@@ -300,12 +327,21 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
     const prevMetrics = (meta && meta.metrics) || {};
     const prevMap = prevMetrics.valMAP != null ? Number(prevMetrics.valMAP) : null;
     const newMap = valMAP;
+
+    // 只有「两边都用固定评估集」时指标才可比，门禁才有意义。
+    // 老记录没有 evalMode 字段（随机切分），拿它当基准会误拒——实测出现过。
+    const curEvalMode = metrics.evalMode || 'random';
+    const prevEvalMode = prevMetrics.evalMode || 'random';
+    const gateComparable = curEvalMode === 'fixed' && prevEvalMode === 'fixed';
     const gateDelta = Number(cfg.trainGateDelta || 0.05);
     let gatePassed = true;
     let gateReason = '';
-    if (prevMap != null && newMap != null && newMap < prevMap - gateDelta) {
+    if (!gateComparable) {
+      gateReason = `评估口径不一致（当前 ${curEvalMode} / 上一版 ${prevEvalMode}），跳过门禁比较`;
+      log.info(`质量门禁跳过：${gateReason}`);
+    } else if (prevMap != null && newMap != null && newMap < prevMap - gateDelta) {
       gatePassed = false;
-      gateReason = `验证 mAP 从 ${prevMap.toFixed(3)} 降到 ${newMap.toFixed(3)}，超过允许的 ${gateDelta}`;
+      gateReason = `固定评估集 mAP 从 ${prevMap.toFixed(3)} 降到 ${newMap.toFixed(3)}，超过允许的 ${gateDelta}`;
     }
 
     // 记录候选版本（同 version 已存在则更新，绝不允许出现两条同版本记录）
@@ -351,7 +387,7 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         modelSha256,
         dim: newDim,
         inputSize,
-        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP },
+        metrics: { ...metrics, valRank1: valMRank1, valRank3: valMRank3, valMAP, evalMode: curEvalMode, evalSplitFingerprint: ds.evalSplitFingerprint || '' },
         packFileId: '',
         packSha256: '',
         catCount: 0,
@@ -396,7 +432,7 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
           multiCatExcluded: ds.multiCatExcluded,
           config: { epochs, inputSize },
           metrics,
-          gate: { passed: gatePassed, reason: gateReason, delta: gateDelta, prevMap, newMap, metric: 'valMAP' },
+          gate: { passed: gatePassed, reason: gateReason, delta: gateDelta, prevMap, newMap, metric: 'valMAP', comparable: gateComparable, evalMode: curEvalMode },
           gpu: { index: gpuInfo.index, freeMb: gpuInfo.freeMb, util: gpuInfo.util },
           durationMs: Date.now() - startedAt,
           status: gatePassed ? 'done' : 'gated',
