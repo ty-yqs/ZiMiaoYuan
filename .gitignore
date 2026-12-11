@@ -45,6 +45,7 @@ deploy/reid-worker/lib/reid/
 /docs/
 /scripts/
 
+deploy/reid/.staging/
 deploy/reid-worker/data/
 reid-data/
 
