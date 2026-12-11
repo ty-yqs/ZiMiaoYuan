@@ -200,7 +200,7 @@ Worker 常驻进程里内置了日程，**每天 00:30（服务器本地时间�
 |---|---|
 | 时间 | 未到 00:30 直接返回，零 DB 操作 |
 | 每天一次 | 用 `reid_sync_state.trainCheckDay` 原子占位；多 Worker 或频繁重启也只跑一次 |
-| 有新数据？ | 计算数据指纹 `sha1(catId + sha1(fileId) + box)`，与**上次成功训练记录**的 `dataSignature` 比较；相同则跳过，不占 GPU |
+| 要不要训练？ | **双判据**，任一变化就训练：① 数据指纹 `sha1(catId + sha1(fileId) + box)` vs 上次 `dataSignature`；② 超参指纹 `backbone\|embedDim\|inputSize\|epochs\|noMultiCat` vs 上次 `configKey` |
 | 去重 | 已有排队/执行中的 `train` 任务就不再入队 |
 | 训练 | 自动挑最空闲 GPU；显存不够则任务回队轮巡 |
 | 质量门禁 | 新模型 val mAP 若比上一版低超过 `REID_TRAIN_MIN_MAP_DELTA`（默认 0.05），**只存 candidate 不切线上**，避免无人值守越训越差 |
@@ -213,6 +213,12 @@ REID_TRAIN_AUTO=true              # 关掉就只保留手动训练
 REID_TRAIN_SCHEDULE=00:30         # 每天触发时刻（服务器本地时间）
 REID_TRAIN_MIN_MAP_DELTA=0.05     # 门禁：允许的 val mAP 下降幅度
 ```
+
+> **一致性纪律**：`trainingConfigKey()` 是唯一真源（`lib/dataset.js`），
+> 定时检查（`lib/schedule.js`）与训练（`lib/trainer.js`）都必须调用它。
+> 曾经两边口径不同步，导致「改了 epochs 却永远不触发重训」——改这块时务必保持共用。
+>
+> `gated`（门禁拦下）算「这份数据已训过」：定时检查与训练复用它，避免同一份数据反复白训。
 
 查状态 / 演练（不写库 / 立刻按 00:30 判定一次）：
 
