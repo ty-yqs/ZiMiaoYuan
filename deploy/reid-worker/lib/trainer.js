@@ -308,9 +308,10 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
       gateReason = `验证 mAP 从 ${prevMap.toFixed(3)} 降到 ${newMap.toFixed(3)}，超过允许的 ${gateDelta}`;
     }
 
-    // 记录候选版本
-    await tcb.coll(COLLECTIONS.MODELS).add({
-      data: {
+    // 记录候选版本（同 version 已存在则更新，绝不允许出现两条同版本记录）
+    const existing = await tcb.coll(COLLECTIONS.MODELS)
+      .where({ kind: 'reid', version }).limit(1).get();
+    const modelDoc = {
         kind: 'reid',
         version,
         fileId: fileID,
@@ -331,8 +332,14 @@ async function runTraining(cfg, meta, onProgress, opts = {}) {
         dataSignature: ds.dataSignature,
         createTime: now,
         updateTime: now,
-      },
-    });
+    };
+    if ((existing.data || []).length) {
+      const prev = existing.data[0];
+      await tcb.coll(COLLECTIONS.MODELS).doc(prev._id).update({ ...modelDoc, updateTime: now });
+      log.warn(`版本 ${version} 已存在，已更新而非新增（正常不该发生，说明有并发训练）`);
+    } else {
+      await tcb.coll(COLLECTIONS.MODELS).add({ data: modelDoc });
+    }
 
     if (gatePassed) {
       // 切 meta 到新模型：pack 先清空，等全库重提特征后由 build_index 发布

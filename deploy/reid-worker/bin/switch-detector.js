@@ -101,6 +101,20 @@ async function main() {
 
   const now = new Date();
 
+  // 版本号冲突守卫：同名不同内容会覆盖云存储里的旧检测器，导致回滚回错模型
+  const prevDoc = await db.collection(COLLECTIONS.MODELS)
+    .where({ kind: 'detector', version }).limit(1).get();
+  const prev = (prevDoc.data || [])[0];
+  const allowOverwrite = process.argv.includes('--allow-overwrite');
+  if (prev && prev.sha256 !== sha) {
+    if (!allowOverwrite) {
+      console.error(`版本号冲突：检测器 ${version} 已存在但内容不同（旧 sha=${String(prev.sha256).slice(0, 12)} 新 sha=${sha.slice(0, 12)}）`);
+      console.error('继续会覆盖旧文件、让回滚失效。请换 --version，或确认后加 --allow-overwrite。');
+      process.exit(3);
+    }
+    console.warn('指定了 --allow-overwrite，将覆盖同名检测器版本');
+  }
+
   // ---------- 归档 ----------
   const exist = await db.collection(COLLECTIONS.MODELS)
     .where({ kind: 'detector', version }).limit(1).get();
