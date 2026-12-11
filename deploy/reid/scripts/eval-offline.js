@@ -43,6 +43,28 @@ function percentile(arr, p) {
   return s[idx];
 }
 
+/**
+ * 直接从**已发布的 pack** 读取向量（线上真实使用的就是它）
+ *
+ * 为什么需要这条路：回滚到旧版本后，meta 指向旧 pack，
+但 reid_embeddings 里当前 active 的是新版本的向量，
+ * 按 modelVersion 过滤会查到 0 条。pack 才是线上真相，评估应优先用它。
+ */
+async function loadFromPack(meta) {
+  const engineMod = require(path.join(__dirname, '../../reid-worker/lib/engine'));
+  const { loadConfig } = require(path.join(__dirname, '../../reid-worker/lib/env'));
+  const { getEngine } = engineMod;
+  const cfg = loadConfig();
+  const r = await getEngine(cfg);
+  const pack = r && r.engine && r.engine.pack;
+  if (!pack) return null;
+  const rows = [];
+  for (const cat of pack.cats) {
+    for (const v of cat.vecs) rows.push({ catId: cat.catId, fileId: '', vec: Array.from(v) });
+  }
+  return { rows, source: 'pack', pack };
+}
+
 async function fetchAllVectors(meta) {
   const out = [];
   const pageSize = 100;
@@ -64,8 +86,18 @@ async function main() {
   const meta = (await db.collection(COLLECTIONS.META).doc(META_ID).get()).data;
   if (!meta) { console.error('meta 未初始化'); process.exit(2); }
 
-  const allRows = await fetchAllVectors(meta);
-  if (allRows.length < 5) { console.error(`向量太少: ${allRows.length}`); process.exit(2); }
+  let allRows = await fetchAllVectors(meta);
+  let source = 'embeddings';
+  if (allRows.length < 5 && meta.packFileId) {
+    const fromPack = await loadFromPack(meta);
+    if (fromPack && fromPack.rows.length >= 5) {
+      allRows = fromPack.rows;
+      source = 'pack';
+      console.log('注：embeddings 集合里没有当前版本的向量（可能是回滚到了旧版本），改为直接读已发布的 pack。');
+    }
+  }
+  if (allRows.length < 5) { console.error(`向量太少: ${allRows.length}（embeddings 与 pack 都没有）`); process.exit(2); }
+  console.log(`向量来源: ${source}`);
 
   // ===== 两种口径 =====
   // fixed：只拿「固定评估集的照片」当 query（这些照片不在训练集里），跨版本可比 ← 推荐
@@ -115,14 +147,14 @@ async function main() {
   const top1Margins = [];
 
   for (let i = 0; i < vecs.length; i++) {
-    if (queryKeys && !queryKeys.has(`${catIds[i]}|${fileIds[i]}`)) continue;
+    if (queryKeys && !(fileIds[i] && queryKeys.has(`${catIds[i]}|${fileIds[i]}`))) continue;
     const q = vecs[i];
     const scored = [];
     for (let j = 0; j < vecs.length; j++) {
       if (j === i) continue;
-      if (fileIds[j] === fileIds[i]) continue; // 同一张图不算
+      if (fileIds[j] && fileIds[i] && fileIds[j] === fileIds[i]) continue; // 同一张图不算
       // fixed 模式下 gallery 排除所有评估集照片：模拟「训练时没见过这些图」
-      if (queryKeys && queryKeys.has(`${catIds[j]}|${fileIds[j]}`)) continue;
+      if (queryKeys && fileIds[j] && queryKeys.has(`${catIds[j]}|${fileIds[j]}`)) continue;
       scored.push({ idx: j, s: dot(q, vecs[j]) });
     }
     if (!scored.length) continue;
