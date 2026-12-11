@@ -158,10 +158,32 @@ function runPython(cfg, args, { gpuIndex, timeoutMs }) {
 }
 
 /**
+ * 同一份数据 + 同一套超参是否已经训过？
+ *
+ * 目的：避免「点一下重训」就在 4090 上空跑 3 分钟、再把全库 189 张图重提一遍特征。
+ * 判据用 datasetHash + 结构参数；代码改动不参与判断，所以要强制重训请带 force。
+ */
+async function findReusableRun(cfg, datasetHash, configKey) {
+  try {
+    const rows = await tcb.fetchAll(COLLECTIONS.TRAIN_RUNS, {}, { pageSize: 50, maxPages: 10 });
+    const hit = rows
+      .filter(r => r.status === 'done' && r.datasetHash === datasetHash && r.configKey === configKey)
+      .sort((a, b) => new Date(b.createTime || 0) - new Date(a.createTime || 0))[0];
+    if (!hit) return null;
+    const m = await tcb.coll(COLLECTIONS.MODELS).where({ kind: 'reid', version: hit.version }).limit(1).get();
+    if (!(m.data || []).length) return null;
+    return { version: hit.version, metrics: hit.metrics || {}, runId: hit.runId };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
  * 执行一次训练
+ * @param {object} opts { force?:boolean }
  * @returns {Promise<object>} 发布结果
  */
-async function runTraining(cfg, meta, onProgress) {
+async function runTraining(cfg, meta, onProgress, opts = {}) {
   const startedAt = Date.now();
   const gpuInfo = await gpu.pickGpu(cfg.gpuMinFreeMb, cfg.gpuId);
 
@@ -177,11 +199,31 @@ async function runTraining(cfg, meta, onProgress) {
     if (!ds.items) throw new Error('清洗后没有可训练的图（先去后台处理清洗队列）');
     if (ds.cats < 2) throw new Error(`类别太少（${ds.cats} 只猫），无法训练度量学习模型`);
 
+    const epochsCfg = Number(process.env.REID_TRAIN_EPOCHS || 40);
+    const configKey = [
+      'mobilenet_v3_small', 512, Number(meta.inputSize || 320), epochsCfg,
+      'noMultiCat',
+    ].join('|');
+
+    if (!opts.force) {
+      const reusable = await findReusableRun(cfg, ds.datasetHash, configKey);
+      if (reusable) {
+        log.info(`同一份数据已训练过（${reusable.version}），跳过训练直接复用；要强制重训加 force=true`);
+        return {
+          skipped: true,
+          reason: 'same_dataset',
+          version: reusable.version,
+          metrics: reusable.metrics,
+          datasetHash: ds.datasetHash,
+        };
+      }
+    }
+
     const version = makeVersion(cfg.repoRoot);
     const outDir = path.join(cfg.dataDir, 'artifacts', version);
     fs.mkdirSync(outDir, { recursive: true });
 
-    const epochs = Number(process.env.REID_TRAIN_EPOCHS || 40);
+    const epochs = epochsCfg;
     const inputSize = Number(meta.inputSize || 320);
 
     await runPython(
@@ -266,6 +308,7 @@ async function runTraining(cfg, meta, onProgress) {
           runId: `run-${startedAt}`,
           version,
           datasetHash: ds.datasetHash,
+          configKey,
           items: ds.items,
           cats: ds.cats,
           config: { epochs, inputSize },

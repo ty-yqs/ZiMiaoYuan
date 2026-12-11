@@ -170,7 +170,7 @@ async function runTask(task) {
     }
 
     case 'train': {
-      const res = await trainer.runTraining(cfg, meta, progress);
+      const res = await trainer.runTraining(cfg, meta, progress, { force: !!(task.payload && task.payload.force) });
       // 新模型切换后，全库重提特征；下一轮 scan 会自动发现缺失并排队
       await tasks.enqueue({ type: 'build_index', payload: { reason: 'retrain' }, dedupe: true });
       return res;
