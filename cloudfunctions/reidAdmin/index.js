@@ -217,7 +217,7 @@ exports.main = async (event = {}) => {
         const version = String(event.version || '');
         if (!version) return fail('缺少 version');
         const res = await db.collection(COLLECTIONS.MODELS)
-          .where({ version, kind: 'reid' }).limit(1).get();
+          .where({ version, kind: String(event.kind || 'reid') }).limit(1).get();
         const model = (res.data || [])[0];
         if (!model) return fail('找不到该版本');
         if (!model.metaSnapshot) return fail('该版本缺少可回滚的 meta 快照');
@@ -226,6 +226,15 @@ exports.main = async (event = {}) => {
         const snapshot = { ...model.metaSnapshot, updatedAt: nowDate(), promotedBy: admin.username || '' };
         delete snapshot._id;
         await db.collection(COLLECTIONS.META).doc(META_ID).set({ data: snapshot });
+
+        // 清掉「待启用」：管理员已经人工选定版本，不能再让队列里的 pending 之后覆盖掉
+        try {
+          await db.collection(COLLECTIONS.SYNC_STATE).doc('state').update({
+            pendingModel: null,
+            pendingClearedReason: `manual_${action}`,
+            updateTime: nowDate(),
+          });
+        } catch (e) { /* 文档不存在就算了 */ }
 
         // 同步 status：被切到的那一版 active，其它同类型一律 candidate
         try {

@@ -37,6 +37,7 @@ const trainer = require('../lib/trainer');
 const engineMod = require('../lib/engine');
 const dataset = require('../lib/dataset');
 const { createRunner, pendingCount } = require('../lib/runner');
+const { cleanupQueries } = require('../lib/cleanup');
 const { TASK_PRIORITY } = require('../lib/reid/config');
 
 const cfg = loadConfig();
@@ -51,7 +52,7 @@ const DO_EVAL = has('--eval');
 const KEEP_WORKER = has('--keep-worker');
 const MAX_ROUNDS = 400;          // 排空任务的安全上限，防止死循环
 
-const runner = createRunner({ cfg, engineMod, gallery, pipeline, indexer, trainer, tasks });
+const runner = createRunner({ cfg, engineMod, gallery, pipeline, indexer, trainer, tasks, cleanupQueries });
 
 /** 调 run.sh 启停常驻 Worker（与它共用 pidfile，避免误杀同机其它 node 进程） */
 function workerCtl(action) {

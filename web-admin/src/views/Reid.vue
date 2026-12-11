@@ -143,8 +143,8 @@
         <el-tab-pane label="模型版本" name="models">
           <div v-loading="modelsLoading">
             <div class="desc">
-              新训练/上传的版本**默认启用**（状态「使用中」，线上 30 秒内生效）；被迭代掉的旧版本自动标为「候选」，可随时点「切换为当前」回滚。
-              「使用中」以线上 <code>reid_index_meta</code> 为准，同一类型始终只有一个。
+              训练产出的新版本若 <b>mAP 优于当前启用版本</b> 会自动启用（线上 30 秒内生效）；更差则<b>只上传、不启用</b>，标为「候选」。
+              检测器与无快照的历史版本仅归档、不能在此切换。「使用中」以线上 <code>reid_index_meta</code> 为准，同一类型始终只有一个。
             </div>
 
             <el-table :data="models" stripe>
@@ -190,6 +190,9 @@
               <el-table-column label="操作" width="140" fixed="right">
                 <template #default="{ row }">
                   <el-tag v-if="row.status === 'active'" type="success" size="small">使用中</el-tag>
+                  <el-tag v-else-if="row.kind !== 'reid' || !row.metaSnapshot" type="info" size="small">
+                    仅归档
+                  </el-tag>
                   <el-button
                     v-else
                     size="small"
@@ -423,6 +426,8 @@ interface ReidModelMetrics {
   evalRank1?: number;
   evalRank3?: number;
   evalMAP?: number;
+  /** 完整 meta 快照：只有带快照的 reid 版本才能被「切换为当前」 */
+  metaSnapshot?: any;
   /** 训练时 val 查 train 的指标（门禁用 valMAP） */
   rank1?: number;
   rank3?: number;
@@ -593,8 +598,11 @@ function fmtMetric(v: any): string {
 }
 
 function topScore(row: ReidPhoto): string {
-  const b = row.boxes && row.boxes[0];
-  return b && b.score !== undefined && b.score !== null ? Number(b.score).toFixed(3) : '-';
+  // 注意：boxes 在 detector.mapBack 里按**面积**降序排，boxes[0] 是最大框、不一定是最高分。
+  // 早期取 boxes[0].score，多猫图会显示错的「最高分」。
+  const list = (row.boxes || []).map(b => Number(b && b.score)).filter(v => Number.isFinite(v));
+  if (!list.length) return '-';
+  return Math.max(...list).toFixed(3);
 }
 
 function canUseDominant(row: ReidPhoto): boolean {
@@ -751,7 +759,8 @@ async function onPromote(row: ReidModel) {
 
   promotingVersion.value = row.version || '';
   try {
-    const res = await callFunction('reidAdmin', { action: 'promote', version: row.version });
+    // 带上 kind：后端按 kind 定位版本，避免「ReID 与检测器版本号相同」时切错对象
+    const res = await callFunction('reidAdmin', { action: 'promote', version: row.version, kind: row.kind || 'reid' });
     if (res.code === 0) {
       ElMessage.success(res.message || '已切换');
       await Promise.all([loadModels(), loadStatus()]);

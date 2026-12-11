@@ -111,8 +111,16 @@ function createRunner(deps) {
         return res;
       }
 
+      case 'sync_gallery': {
+        // 后台「立即同步」按钮：全量 diff 一次（force=忽略检测器版本缓存，full=全量）
+        const stats = await gallery.syncGallery(cfg, workMeta, { full: !!(task.payload && task.payload.full) });
+        return { ...stats, forced: !!(task.payload && task.payload.force) };
+      }
+
       case 'cleanup': {
-        if (!deps.cleanupQueries) return { skipped: true, reason: 'cleanup 未注入' };
+        // 未注入时必须明确失败：以前返回 skipped 但调用方照样 complete()，
+        // 任务被标成 done 却什么都没清，过期查询日志无限增长。
+        if (!deps.cleanupQueries) throw new Error('cleanup 任务未注入 cleanupQueries 实现');
         return deps.cleanupQueries();
       }
 

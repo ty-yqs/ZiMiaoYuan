@@ -28,6 +28,7 @@ const trainer = require('./lib/trainer');
 const schedule = require('./lib/schedule');
 const { createRunner } = require('./lib/runner');
 const activation = require('./lib/activation');
+const { cleanupQueries } = require('./lib/cleanup');
 const engineMod = require('./lib/engine');
 const health = require('./lib/health');
 const { RetryLater } = require('./lib/gpu');
@@ -114,25 +115,6 @@ async function doScan(meta) {
 }
 
 /** 清理过期查询日志（云数据库没有自动 TTL） */
-async function cleanupQueries() {
-  const db = tcb.getDB();
-  const _ = db.command;
-  let deleted = 0;
-  for (let i = 0; i < 20; i++) {
-    const res = await db.collection(COLLECTIONS.QUERIES)
-      .where({ expireAt: _.lt(new Date()) }).limit(100).get();
-    const rows = res.data || [];
-    if (!rows.length) break;
-    for (const r of rows) {
-      try {
-        await db.collection(COLLECTIONS.QUERIES).doc(r._id).remove();
-        deleted++;
-      } catch (e) { /* ignore */ }
-    }
-    if (rows.length < 100) break;
-  }
-  return { deleted };
-}
 
 /** 单次 tick */
 let runTask = null;   // 由 main() 用 createRunner 注入

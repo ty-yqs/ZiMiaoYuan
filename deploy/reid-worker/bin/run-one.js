@@ -61,9 +61,10 @@ async function resetRunning() {
 }
 
 const { createRunner } = require('../lib/runner');
+const { cleanupQueries } = require('../lib/cleanup');
 
 const runTask = createRunner({
-  cfg, engineMod, gallery, pipeline, indexer, trainer, tasks,
+  cfg, engineMod, gallery, pipeline, indexer, trainer, tasks, cleanupQueries,
 });
 
 async function runOnce(typeFilter) {
