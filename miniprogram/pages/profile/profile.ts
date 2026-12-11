@@ -33,7 +33,7 @@ Page({
     cacheCount: 0,
 
     loading: true,
-    showVersion: '3.1.0',
+    showVersion: '3.2.0',
   },
 
   onLoad() {
