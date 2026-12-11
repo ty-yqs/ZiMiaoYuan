@@ -197,7 +197,12 @@ async function tick() {
 
   const task = await tasks.claimNext(cfg.workerId);
   if (!task) {
-    const metaInfo = await engineMod.getEngine(cfg).catch(() => ({ meta: null }));
+    let metaInfo = { meta: null, engine: null };
+    try {
+      metaInfo = await engineMod.getEngine(cfg);
+    } catch (e) {
+      mainLog.warn(`加载引擎失败（跳过本轮扫描）: ${e && e.message}`);
+    }
     if (metaInfo.meta && await shouldScan()) {
       await doScan(metaInfo.meta);
       return true;

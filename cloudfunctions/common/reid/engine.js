@@ -116,7 +116,8 @@ async function getEngine({ db, storage, cacheDir = onnx.cacheDir }) {
   const signature = [
     meta.modelVersion, meta.modelSha256,
     meta.detectorVersion, meta.detectorSha256,
-    meta.packSha256,
+    meta.packSha256 || '',
+    meta.packFileId || '',
   ].join('|');
 
   if (engineCache.signature === signature && engineCache.promise) {
@@ -130,7 +131,12 @@ async function getEngine({ db, storage, cacheDir = onnx.cacheDir }) {
     const modelPath = await ensureLocalFile(storage, cacheDir, {
       kind: 'model', fileId: meta.modelFileId, sha: meta.modelSha256, ext: '.onnx',
     });
-    const pack = await ensurePack(storage, cacheDir, meta);
+    // pack 可能还没构建（首次 bootstrap 后、Worker 建索引前）：检测/提特征不受影响，
+    // 只有 search 需要它。所以这里做成可选，避免「没索引」把整条流水线卡死。
+    let pack = null;
+    if (meta.packFileId) {
+      pack = await ensurePack(storage, cacheDir, meta);
+    }
 
     const detSession = await onnx.getSession(detPath, meta.detectorSha256, { intraOpNumThreads: 2 });
     const embSession = await onnx.getSession(modelPath, meta.modelSha256, { intraOpNumThreads: 2 });
@@ -162,6 +168,7 @@ function createEngine({ meta, pack, detSession, embSession }) {
     detectorVersion: meta.detectorVersion,
     meta,
     pack,
+    hasPack: !!pack,
 
     /** 检测：返回原图归一化坐标 [{box:[x,y,w,h],score,area}] */
     async detect(image) {
@@ -188,8 +195,9 @@ function createEngine({ meta, pack, detSession, embSession }) {
       return score.l2normalize(out.data);
     },
 
-    /** 检索 Top-K + 拒识 */
+    /** 检索 Top-K + 拒识（需要索引已发布） */
     search(vec, k = 3) {
+      if (!pack) throw new ReIdError('识猫功能正在准备中', ERROR_CODES.NOT_READY);
       return score.search(vec, pack, meta, k);
     },
   };
