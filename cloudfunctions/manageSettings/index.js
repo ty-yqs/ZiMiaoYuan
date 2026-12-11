@@ -9,7 +9,9 @@
  * - ratingOpen         猫咪详情页是否展示「亲人指数」卡片（默认开启）
  * - ratingPublicOpen   是否开放「公开评分」（星星可点击评分，默认开启）
  * - uploadOpen         是否显示「发现猫咪」入口（默认开启）
- * - aiOpen             是否启用 AI 功能（猫探长对话/识图/海报，默认开启）
+ * - aiOpen             是否启用付费 AI 功能（猫探长对话/识图/海报，默认开启）
+ * - reidOpen           是否开放「拍照识猫」（默认关闭；索引就绪后再打开）
+ * - reidWorkerPaused   是否暂停校内 Worker 的检测/提特征/训练（默认 false）
  *
  * 支持：
  * - get:    获取当前设置（缺失时返回默认值，默认全部开放）
@@ -24,7 +26,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const ACTIONS = ['get', 'update'];
 const SETTINGS_ID = 'global';
-const DEFAULT_SETTINGS = { feedOpen: true, recordsOpen: true, notesOpen: true, guestBrowseOpen: true, detailActionsOpen: true, ratingOpen: true, ratingPublicOpen: true, uploadOpen: true, aiOpen: true };
+const DEFAULT_SETTINGS = { feedOpen: true, recordsOpen: true, notesOpen: true, guestBrowseOpen: true, detailActionsOpen: true, ratingOpen: true, ratingPublicOpen: true, uploadOpen: true, aiOpen: true, reidOpen: false, reidWorkerPaused: false };
 
 /** 确保 settings 集合存在（首次保存时自动创建，已存在则忽略） */
 async function ensureCollection() {
@@ -52,6 +54,8 @@ async function readSettings() {
         ratingPublicOpen: res.data.ratingPublicOpen !== false,
         uploadOpen: res.data.uploadOpen !== false,
         aiOpen: res.data.aiOpen !== false,
+        reidOpen: res.data.reidOpen === true,
+        reidWorkerPaused: res.data.reidWorkerPaused === true,
       };
     }
   } catch (e) {
@@ -107,6 +111,12 @@ exports.main = async (event) => {
       }
       if (event.aiOpen !== undefined && event.aiOpen !== null) {
         updates.aiOpen = event.aiOpen !== false;
+      }
+      if (event.reidOpen !== undefined && event.reidOpen !== null) {
+        updates.reidOpen = event.reidOpen === true;
+      }
+      if (event.reidWorkerPaused !== undefined && event.reidWorkerPaused !== null) {
+        updates.reidWorkerPaused = event.reidWorkerPaused === true;
       }
 
       if (Object.keys(updates).length === 0) {

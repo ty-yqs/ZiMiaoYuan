@@ -12,7 +12,22 @@ const { COLLECTIONS, success, getCollection, isGuestUser } = require('./db');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
-const DEFAULTS = { feedOpen: true, recordsOpen: true, notesOpen: true, guestBrowseOpen: true, uploadOpen: true, aiOpen: true };
+const DEFAULTS = { feedOpen: true, recordsOpen: true, notesOpen: true, guestBrowseOpen: true, uploadOpen: true, aiOpen: true, reidOpen: false };
+
+/**
+ * 识猫是否「已就绪」：由 reid_index_meta/active 派生，不落库。
+ * 不写进 settings 的原因：manageSettings 是整文档 set，
+ * 把派生值塞进去会被任何一次开关保存覆盖。
+ */
+async function isReidReady() {
+  try {
+    const res = await getCollection('reid_index_meta').doc('active').get();
+    const m = res && res.data;
+    return !!(m && m.modelFileId && m.packFileId);
+  } catch (e) {
+    return false;
+  }
+}
 
 async function readSettings() {
   try {
@@ -25,6 +40,7 @@ async function readSettings() {
         guestBrowseOpen: res.data.guestBrowseOpen !== false,
         uploadOpen: res.data.uploadOpen !== false,
         aiOpen: res.data.aiOpen !== false,
+        reidOpen: res.data.reidOpen === true,
       };
     }
   } catch (e) {
@@ -46,8 +62,10 @@ exports.main = async () => {
       notesOpen: raw.notesOpen && guestAllowed,
       uploadOpen: raw.uploadOpen !== false,
       aiOpen: raw.aiOpen !== false,
+      reidOpen: raw.reidOpen === true,
+      reidReady: await isReidReady(),
     });
   } catch (err) {
-    return success({ feedOpen: true, recordsOpen: true, notesOpen: true, uploadOpen: true, aiOpen: true });
+    return success({ feedOpen: true, recordsOpen: true, notesOpen: true, uploadOpen: true, aiOpen: true, reidOpen: false, reidReady: false });
   }
 };
