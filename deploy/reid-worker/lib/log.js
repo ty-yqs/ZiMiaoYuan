@@ -41,4 +41,9 @@ function create(scope) {
   };
 }
 
-module.exports = { create, setLevel, scrub, LEVELS };
+// 同时支持 `require('./log')('scope')` 与 `require('./log').create('scope')`
+module.exports = create;
+module.exports.create = create;
+module.exports.setLevel = setLevel;
+module.exports.scrub = scrub;
+module.exports.LEVELS = LEVELS;
