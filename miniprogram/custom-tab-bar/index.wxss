@@ -14,15 +14,15 @@
   height: 96rpx;
   padding: 0 40rpx;
   border-radius: 40rpx;
-  background: rgba(250, 247, 250, 0.64);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  backdrop-filter: blur(18px) saturate(180%);
-  border: 1rpx solid rgba(255, 255, 255, 0.55);
+  background: rgba(250, 247, 250, 0.30);
+  -webkit-backdrop-filter: blur(24px) saturate(195%);
+  backdrop-filter: blur(24px) saturate(195%);
+  border: 1rpx solid rgba(255, 255, 255, 0.42);
   box-shadow:
-    0 18rpx 42rpx rgba(94, 82, 104, 0.16),
-    0 2rpx 6rpx rgba(94, 82, 104, 0.05),
-    inset 0 1rpx 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1rpx 0 rgba(255, 255, 255, 0.28);
+    0 18rpx 42rpx rgba(94, 82, 104, 0.14),
+    0 2rpx 6rpx rgba(94, 82, 104, 0.04),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1rpx 0 rgba(255, 255, 255, 0.16);
   display: flex;
   align-items: center;
   z-index: 999;
@@ -38,9 +38,9 @@
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(240rpx 160rpx at 88% -40%, rgba(203, 171, 179, 0.32), transparent 70%),
-    radial-gradient(220rpx 140rpx at 6% 140%, rgba(166, 151, 182, 0.20), transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.06) 44%, rgba(255, 255, 255, 0.22) 100%);
+    radial-gradient(240rpx 160rpx at 88% -40%, rgba(203, 171, 179, 0.18), transparent 70%),
+    radial-gradient(220rpx 140rpx at 6% 140%, rgba(166, 151, 182, 0.10), transparent 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.03) 44%, rgba(255, 255, 255, 0.10) 100%);
 }
 
 .tabbar__glass::before {
@@ -91,7 +91,7 @@
   z-index: 1;
   width: 44rpx;
   height: 44rpx;
-  opacity: 0.78;
+  opacity: 0.88;
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
@@ -111,10 +111,10 @@
   inset: -10rpx -14rpx;
   z-index: 0;
   border-radius: 999rpx;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.30));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.18));
   box-shadow:
-    inset 0 1rpx 0 rgba(255, 255, 255, 0.92),
-    0 4rpx 12rpx rgba(94, 82, 104, 0.08);
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.85),
+    0 4rpx 12rpx rgba(94, 82, 104, 0.06);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
@@ -133,9 +133,9 @@
   border-radius: 50%;
   overflow: hidden;
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.04) 46%),
-    linear-gradient(150deg, rgba(203, 171, 179, 0.80) 0%, rgba(185, 140, 149, 0.94) 100%);
-  border: 1rpx solid rgba(255, 255, 255, 0.58);
+    linear-gradient(160deg, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.02) 46%),
+    linear-gradient(150deg, rgba(203, 171, 179, 0.70) 0%, rgba(185, 140, 149, 0.86) 100%);
+  border: 1rpx solid rgba(255, 255, 255, 0.48);
   box-shadow:
     0 12rpx 26rpx rgba(150, 108, 118, 0.26),
     0 3rpx 8rpx rgba(150, 108, 118, 0.10),
