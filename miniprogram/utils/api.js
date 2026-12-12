@@ -59,7 +59,18 @@ function apiGetSettings(options = {}) {
     return p;
   }
   if (!settingsPromise) {
-    settingsPromise = callCloudFunction(CLOUD_FUNCTIONS.GET_SETTINGS);
+    // 失败结果不进缓存：否则云函数宕机/部署出错的那一次会把
+    // 「全 false 的开关」缓存整个会话，用户看到所有入口都不显示（实测踩过）。
+    const p = callCloudFunction(CLOUD_FUNCTIONS.GET_SETTINGS).then((res) => {
+      if (res && res.code === 0) {
+        settingsPromise = Promise.resolve(res);
+      } else {
+        settingsPromise = null;
+      }
+      return res;
+    });
+    settingsPromise = p;
+    return p;
   }
   return settingsPromise;
 }
