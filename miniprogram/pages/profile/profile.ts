@@ -45,14 +45,15 @@ Page({
       this.getTabBar().setData({ selected: 4 });
     }
 
-    // 登录页点击“暂不设置”返回时，跳过本次登录状态校验
+    // 登录页返回/跳过时，仅跳过本次资料校验，但仍继续刷新页面数据
+    let skipProfileCheck = false;
     if (app.globalData.skipProfileCheck) {
       app.globalData.skipProfileCheck = false;
-      return;
+      skipProfileCheck = true;
     }
 
     // 检查是否已设置昵称和头像
-    if (!requireProfile()) return;
+    if (!skipProfileCheck && !requireProfile()) return;
 
     // 每次显示时刷新
     const { userInfo, isAdmin } = app.globalData;

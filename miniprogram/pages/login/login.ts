@@ -17,6 +17,7 @@ Page({
     submitting: false,
     canSubmit: false,
     isNewAvatar: false, // 是否选择了新头像（临时文件）
+    completed: false, // 是否已成功保存资料
   },
 
   onLoad() {
@@ -30,6 +31,17 @@ Page({
         nickname: user.nickname || '',
         canSubmit: hasAvatar && !!user.nickname,
       });
+    }
+  },
+
+  /**
+   * 页面卸载：如果用户是通过左上角返回离开的，标记本次跳过资料校验。
+   * 否则回到「我的」后 onShow 会再次 requireProfile，看起来像“返回没反应”。
+   * 成功保存资料时 completed=true，不设置跳过，保证「我的」刷新到新资料。
+   */
+  onUnload() {
+    if (!this.data.completed) {
+      app.globalData.skipProfileCheck = true;
     }
   },
 
@@ -105,6 +117,10 @@ Page({
         app.globalData.userInfo = res.data;
         wx.setStorageSync('userInfo', res.data);
 
+        // 标记成功，避免 onUnload 把本次返回当成“跳过”
+        this.setData({ completed: true });
+        app.globalData.skipProfileCheck = false;
+
         showToast('设置完成', 'success');
         setTimeout(() => wx.navigateBack(), 1200);
       } else {
@@ -120,6 +136,6 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '欢迎加入', path: '/pages/login/login' };
+    return { title: '紫喵园 · 让爱不再流浪', path: '/pages/index/index' };
   },
 });
