@@ -25,8 +25,9 @@ Page({
   },
 
   onShow() {
-    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 2 });
+    const tabBar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (tabBar && tabBar.data.selected !== 2) {
+      tabBar.setData({ selected: 2 });
     }
   },
 

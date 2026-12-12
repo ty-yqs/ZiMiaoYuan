@@ -48,19 +48,47 @@ Component({
 
   lifetimes: {
     attached() {
-      // 只读首页写入的本地缓存，不在每个页面重复联网
-      this.setData({ feedOpen: getCachedFeedOpen() });
+      // 首次挂载时一次性把 selected + feedOpen 定好，避免页面 onShow 再改导致闪动
+      const patch = {};
+
+      try {
+        const pages = getCurrentPages();
+        const current = pages[pages.length - 1];
+        const route = current && current.route ? '/' + current.route : '';
+        const idx = this.data.list.findIndex((item) => item.pagePath === route);
+        if (idx >= 0 && idx !== this.data.selected) {
+          patch.selected = idx;
+        }
+      } catch (e) {
+        // 路由拿不到时由页面 onShow 兜底
+      }
+
+      const feedOpen = getCachedFeedOpen();
+      if (feedOpen !== this.data.feedOpen) {
+        patch.feedOpen = feedOpen;
+      }
+
+      if (Object.keys(patch).length) {
+        this.setData(patch);
+      }
     },
   },
 
   pageLifetimes: {
     show() {
-      // 页面显示时再同步一次缓存；首页校验完成后切换过来即可拿到新值
-      this.setData({ feedOpen: getCachedFeedOpen() });
+      // 页面显示时再同步一次缓存；值没变就不触发 setData，避免切 tab 闪一下
+      this.syncFeedOpen();
     },
   },
 
   methods: {
+    syncFeedOpen() {
+      const feedOpen = getCachedFeedOpen();
+      if (feedOpen !== this.data.feedOpen) {
+        this.setData({ feedOpen });
+      }
+    },
+
     switchTab(e) {
       const { path, index } = e.currentTarget.dataset;
       if (this.data.selected === index) return;

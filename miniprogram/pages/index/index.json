@@ -4,5 +4,8 @@
     "cat-card": "/components/cat-card/cat-card",
     "van-search": "@vant/weapp/search/index",
     "van-empty": "@vant/weapp/empty/index"
-  }
+  },
+  "backgroundColor": "#F4F1F4",
+  "backgroundColorTop": "#F4F1F4",
+  "backgroundColorBottom": "#F4F1F4"
 }

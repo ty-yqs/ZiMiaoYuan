@@ -4,5 +4,8 @@
     "van-loading": "@vant/weapp/loading/index",
     "van-empty": "@vant/weapp/empty/index",
     "van-circle": "@vant/weapp/circle/index"
-  }
+  },
+  "backgroundColor": "#F4F1F4",
+  "backgroundColorTop": "#F4F1F4",
+  "backgroundColorBottom": "#F4F1F4"
 }

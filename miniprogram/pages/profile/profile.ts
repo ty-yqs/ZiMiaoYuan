@@ -41,8 +41,9 @@ Page({
   },
 
   onShow() {
-    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 4 });
+    const tabBar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (tabBar && tabBar.data.selected !== 4) {
+      tabBar.setData({ selected: 4 });
     }
 
     // 登录页返回/跳过时，仅跳过本次资料校验，但仍继续刷新页面数据

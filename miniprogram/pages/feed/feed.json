@@ -4,5 +4,8 @@
   "backgroundTextStyle": "dark",
   "usingComponents": {
     "van-loading": "@vant/weapp/loading/index"
-  }
+  },
+  "backgroundColor": "#F4F1F4",
+  "backgroundColorTop": "#F4F1F4",
+  "backgroundColorBottom": "#F4F1F4"
 }

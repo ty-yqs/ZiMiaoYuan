@@ -7,17 +7,23 @@
  */
 const { STORAGE_KEYS } = require('./constants');
 
+// 内存缓存：避免每个 tab 页 show 时都同步读一次 storage
+let memoryCache = null;
+
 function getCachedFeedOpen() {
+  if (memoryCache !== null) return memoryCache;
   try {
-    return wx.getStorageSync(STORAGE_KEYS.FEED_OPEN) === true;
+    memoryCache = wx.getStorageSync(STORAGE_KEYS.FEED_OPEN) === true;
   } catch (e) {
-    return false;
+    memoryCache = false;
   }
+  return memoryCache;
 }
 
 function setCachedFeedOpen(open) {
+  memoryCache = open === true;
   try {
-    wx.setStorageSync(STORAGE_KEYS.FEED_OPEN, open === true);
+    wx.setStorageSync(STORAGE_KEYS.FEED_OPEN, memoryCache);
   } catch (e) {
     // 本地存储失败时保持默认隐藏，避免误露出已关闭的功能
   }

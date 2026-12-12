@@ -84,8 +84,9 @@ Page({
   },
 
   onShow() {
-    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 0 });
+    const tabBar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
+    if (tabBar && tabBar.data.selected !== 0) {
+      tabBar.setData({ selected: 0 });
     }
     this.loadUserAvatar();
   },
@@ -96,7 +97,9 @@ Page({
     const user = app.globalData.userInfo || cached;
     const avatar = (user && user.avatar) || '';
     // 微信 image 组件可直接加载 cloud:// 文件 ID；加载失败时由 onAvatarError 回退默认头像
-    this.setData({ userAvatar: avatar });
+    if (avatar !== this.data.userAvatar) {
+      this.setData({ userAvatar: avatar });
+    }
   },
 
   /** 头像加载失败时回退到默认头像 */
