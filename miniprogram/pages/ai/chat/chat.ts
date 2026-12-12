@@ -101,9 +101,9 @@ Page({
     markAiPageLoading();
 
     // AI 开关走 fresh 请求：管理员关掉后立刻生效，不吃会话缓存
-    const allowed = await checkAiOpen();
-    if (!allowed) {
-      leaveAiPage();
+    const gate = await checkAiOpen();
+    if (!gate.allowed) {
+      leaveAiPage(gate.reason || 'closed');
       return;
     }
 
@@ -124,6 +124,21 @@ Page({
     }
 
     this.greet();
+  },
+
+  onShow() {
+    // 首次 onShow 发生在 onLoad 校验完成前，此时 aiReady 还是 false，不重复请求；
+    // 从详情页/后台回来时再确认一次，管理员刚关掉 AI 就立即退出
+    if (!this.data.aiReady) return;
+    this.recheckAiOpen();
+  },
+
+  async recheckAiOpen() {
+    const gate = await checkAiOpen();
+    if (!gate.allowed) {
+      this.setData({ aiReady: false });
+      leaveAiPage(gate.reason || 'closed');
+    }
   },
 
   /** 开场白（本地生成，不花钱） */
@@ -194,6 +209,8 @@ Page({
   },
 
   async onSend() {
+    if (!this.data.aiReady) return;
+
     const text = String(this.data.input || '').trim();
     if (!text) {
       showToast('说点什么吧');
@@ -215,7 +232,14 @@ Page({
       });
 
       if (res.code !== 0 || !res.data) {
-        this.patchLast({ text: res.message || '我暂时没法回答，稍后再试试', degraded: true });
+        const message = res.message || '我暂时没法回答，稍后再试试';
+        // 用户停留在页面时管理员关掉了 AI：云函数会拒绝，这里直接按未开放退出
+        if (message.indexOf('AI 功能已被管理员关闭') >= 0) {
+          this.setData({ aiReady: false });
+          leaveAiPage('closed');
+          return;
+        }
+        this.patchLast({ text: message, degraded: true });
         return;
       }
 

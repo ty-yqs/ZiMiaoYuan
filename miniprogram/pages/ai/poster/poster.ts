@@ -62,9 +62,9 @@ Page({
     this.setData({ checking: true });
 
     // AI 开关走 fresh 请求：管理员关掉后立刻生效，不吃会话缓存
-    const allowed = await checkAiOpen();
-    if (!allowed) {
-      leaveAiPage();
+    const gate = await checkAiOpen();
+    if (!gate.allowed) {
+      leaveAiPage(gate.reason || 'closed');
       return;
     }
 
