@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "发现猫咪",
+  "navigationBarTitleText": "发现新猫",
   "usingComponents": {
     "van-field": "@vant/weapp/field/index",
     "van-action-sheet": "@vant/weapp/action-sheet/index",

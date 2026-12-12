@@ -1,5 +1,5 @@
 /**
- * 上传发现猫咪页
+ * 上传发现新猫页
  *
  * 用户可以：
  * - 选择图片
@@ -458,7 +458,7 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '发现猫咪', path: '/pages/upload/upload' };
+    return { title: '发现新猫', path: '/pages/upload/upload' };
   },
 
   // ============ 选择器 ============

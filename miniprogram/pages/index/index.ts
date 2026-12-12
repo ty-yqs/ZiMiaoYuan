@@ -51,7 +51,7 @@ Page({
     // 问候语按时间切换
     greeting: '早安',
 
-    // 快捷入口（发现猫咪入口受全局开关控制，加载设置后动态插入）
+    // 快捷入口（发现新猫入口受全局开关控制，加载设置后动态插入）
     // AI 总开关关闭时，猫探长入口整块消失（默认先不显示，等设置回来再决定）
     aiOpen: false,
     quickEntries: [entry('数据统计', ROUTES.STATS)],
@@ -135,7 +135,7 @@ Page({
     }
   },
 
-  /** 加载功能开关，控制「发现猫咪」快捷入口是否显示 */
+  /** 加载功能开关，控制「发现新猫」快捷入口是否显示 */
   async loadSettings() {
     // 用 fresh 请求：管理员关掉 AI 后，「猫探长」入口要立刻消失，
     // 不能因为会话缓存还留在首页上被人点到
@@ -151,7 +151,7 @@ Page({
         quickEntries = [entry('拍照识猫', ROUTES.AI_IDENTIFY), ...quickEntries];
       }
       if (res.data.uploadOpen === true) {
-        quickEntries = [entry('发现猫咪', ROUTES.UPLOAD), ...quickEntries];
+        quickEntries = [entry('发现新猫', ROUTES.UPLOAD), ...quickEntries];
       }
       this.setData({ aiOpen, quickEntries });
 

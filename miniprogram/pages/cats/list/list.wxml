@@ -101,7 +101,7 @@
     </view>
   </block>
 
-  <!-- 发布按钮（发现猫咪入口，受全局开关控制） -->
+  <!-- 发布按钮（发现新猫入口，受全局开关控制） -->
   <view class="fab" wx:if="{{uploadOpen}}" bind:tap="onTapUpload">
     <text class="fab-icon">+</text>
   </view>

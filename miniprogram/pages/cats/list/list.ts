@@ -48,7 +48,7 @@ Page({
     // 分页
     page: 1,
 
-    // 是否显示「发现猫咪」入口（受全局开关控制，默认关闭）
+    // 是否显示「发现新猫」入口（受全局开关控制，默认关闭）
     uploadOpen: false,
   },
 
@@ -58,7 +58,7 @@ Page({
     this.loadSettings();
   },
 
-  /** 加载功能开关，控制「发现猫咪」按钮是否显示 */
+  /** 加载功能开关，控制「发现新猫」按钮是否显示 */
   async loadSettings() {
     const res = await apiGetSettings();
     if (res.code === 0 && res.data) {

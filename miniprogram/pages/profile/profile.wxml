@@ -28,7 +28,7 @@
   <view class="stats-card">
     <view class="stat-item">
       <text class="stat-num">{{stats.catCount}}</text>
-      <text class="stat-label">发现猫咪</text>
+      <text class="stat-label">发现新猫</text>
     </view>
     <view class="stat-divider" />
     <view class="stat-item">
