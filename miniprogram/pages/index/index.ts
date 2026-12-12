@@ -9,6 +9,7 @@
 import { apiGetCats, apiGetBanners, apiGetSettings } from '../../utils/api';
 import { ROUTES } from '../../utils/constants';
 import { getCachedImageUrls } from '../../utils/imageCache';
+import { setCachedFeedOpen } from '../../utils/feedGate';
 import { SHARE_TITLE, resolveShareImage } from '../../utils/share';
 
 const app = getApp<IAppOption>();
@@ -150,6 +151,13 @@ Page({
         quickEntries = [entry('发现猫咪', ROUTES.UPLOAD), ...quickEntries];
       }
       this.setData({ aiOpen, quickEntries });
+
+      // 每次进入首页时确认一次动态开关，并写入本地；后续 tab 页只读缓存
+      const feedOpen = res.data.feedOpen === true;
+      setCachedFeedOpen(feedOpen);
+      if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+        this.getTabBar().setData({ feedOpen });
+      }
     }
   },
 

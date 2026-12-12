@@ -29,6 +29,7 @@ const STORAGE_KEYS = {
   USER_INFO: 'userInfo',
   TOKEN: 'token',
   IMAGE_CACHE_MAP: 'imageCacheMap',
+  FEED_OPEN: 'feedOpen',
 };
 
 /** 云函数名称 */

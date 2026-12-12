@@ -4,7 +4,7 @@
  * 微信原生 tabBar 无法调节图标大小，使用自定义组件实现更小的图标。
  * 根据全局设置 feedOpen 决定是否隐藏「动态」标签。
  */
-const { apiGetSettings } = require('../utils/api');
+const { getCachedFeedOpen } = require('../utils/feedGate');
 
 Component({
   data: {
@@ -48,44 +48,19 @@ Component({
 
   lifetimes: {
     attached() {
-      // 首次挂载强制拉最新设置，不能吃会话里的旧缓存
-      this.loadFeedSetting(true);
+      // 只读首页写入的本地缓存，不在每个页面重复联网
+      this.setData({ feedOpen: getCachedFeedOpen() });
     },
   },
 
   pageLifetimes: {
     show() {
-      // 从后台/其他页面回来时再校验一次，避免关闭动态后 tab 还留着
-      this.loadFeedSetting();
+      // 页面显示时再同步一次缓存；首页校验完成后切换过来即可拿到新值
+      this.setData({ feedOpen: getCachedFeedOpen() });
     },
   },
 
   methods: {
-    /**
-     * 校验「动态」是否开放
-     * @param {boolean} force 绕过本地节流，强制请求最新设置
-     */
-    loadFeedSetting(force = false) {
-      const now = Date.now();
-      // 2 秒内不重复请求；正常切 tab 时每次都会重新校验
-      if (!force && this._feedCheckedAt && now - this._feedCheckedAt < 2000) return;
-      this._feedCheckedAt = now;
-
-      apiGetSettings({ fresh: true })
-        .then((res) => {
-          if (res && res.code === 0 && res.data) {
-            // 只有后台明确返回 feedOpen === true 才显示「动态」
-            this.setData({ feedOpen: res.data.feedOpen === true });
-          } else {
-            // 拿不到可靠设置时宁可不展示，避免误露出已关闭的功能
-            this.setData({ feedOpen: false });
-          }
-        })
-        .catch(() => {
-          this.setData({ feedOpen: false });
-        });
-    },
-
     switchTab(e) {
       const { path, index } = e.currentTarget.dataset;
       if (this.data.selected === index) return;
