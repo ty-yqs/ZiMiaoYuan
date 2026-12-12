@@ -12,5 +12,6 @@
   },
   "backgroundColor": "#F4F1F4",
   "backgroundColorTop": "#F4F1F4",
-  "backgroundColorBottom": "#F4F1F4"
+  "backgroundColorBottom": "#F4F1F4",
+  "backgroundColorContent": "#F4F1F4"
 }
