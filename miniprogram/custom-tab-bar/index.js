@@ -12,6 +12,8 @@ Component({
     color: '#999999',
     selectedColor: '#7EC8A8',
     feedOpen: false,
+    // 选中玻璃胶囊的位置与尺寸（px）
+    indicatorStyle: 'opacity: 0;',
     list: [
       {
         pagePath: '/pages/index/index',
@@ -51,6 +53,9 @@ Component({
       // 首次挂载强制拉最新设置，不能吃会话里的旧缓存
       this.loadFeedSetting(true);
     },
+    ready() {
+      this.updateIndicator();
+    },
   },
 
   pageLifetimes: {
@@ -60,7 +65,61 @@ Component({
     },
   },
 
+  observers: {
+    'selected, feedOpen'() {
+      wx.nextTick(() => this.updateIndicator());
+    },
+  },
+
+
   methods: {
+    /**
+     * 把玻璃胶囊移动到当前选中的 tab 上。
+     * 自定义 tabBar 的每个页面实例是独立的，但同一实例内会做弹簧过渡。
+     */
+    updateIndicator() {
+      const selected = this.data.selected;
+      // 中央「动态」有自己的玻璃圆钮，不再叠加胶囊
+      if (selected === 2 && this.data.feedOpen) {
+        this.setData({ indicatorStyle: 'opacity: 0;' });
+        return;
+      }
+
+      wx.nextTick(() => {
+        const query = wx.createSelectorQuery().in(this);
+        query.select('.tabbar').boundingClientRect();
+        query.selectAll('.tab').fields({ rect: true, dataset: true });
+        query.exec((res) => {
+          const bar = res && res[0];
+          const tabs = (res && res[1]) || [];
+          if (!bar || !tabs.length) {
+            this.setData({ indicatorStyle: 'opacity: 0;' });
+            return;
+          }
+          const active = tabs.find(
+            (t) => t && t.dataset && Number(t.dataset.index) === selected
+          );
+          if (!active) {
+            this.setData({ indicatorStyle: 'opacity: 0;' });
+            return;
+          }
+
+          const sys = wx.getSystemInfoSync();
+          const scale = (sys.windowWidth || 375) / 750;
+          const width = 88 * scale;
+          const height = 64 * scale;
+          // 绝对定位子元素以 tabbar 的 padding box 为原点，需扣掉左右 padding
+          const paddingLeft = 40 * scale;
+          const left = active.left - bar.left - paddingLeft + (active.width - width) / 2;
+          const top = (bar.height - height) / 2;
+
+          this.setData({
+            indicatorStyle: `left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px; opacity: 1;`,
+          });
+        });
+      });
+    },
+
     /**
      * 校验「动态」是否开放
      * @param {boolean} force 绕过本地节流，强制请求最新设置
