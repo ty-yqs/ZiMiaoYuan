@@ -442,6 +442,7 @@ node deploy/reid/scripts/smoke-identify.js --multi --n 3  # 验证多猫点选�
 | 识别报「服务暂时不可用」 | 云函数日志里是否有 ORT 加载失败；模型 sha256 是否与 meta 一致 |
 | 分数普遍偏高但认错 | `repair-meta.js` 查版本是否错配；阈值是否被改坏 |
 | Worker 不消费 | `reid_workerPaused` 是否为 true；`bin/status.js` 队列；`run.sh logs` |
+| **后台开了开关、小程序端全部不显示** | 先 `bash deploy/reid/scripts/deploy-functions.sh --check`。典型原因：`getSettings` 部署时用了 `--install-dependency false`，运行时报 `Cannot find module 'wx-server-sdk'`，前端拿不到任何开关 → 所有入口隐藏（而 tcb 仍显示「部署成功」）。必须用 `--install-dependency true` 重部 |
 | **后台显示 Worker 全部离线** | 先 `run.sh status` 看进程在不在。若在，多半是 `reid_workers` 有历史残留：早期 `workerId` 带 PID，每次重启都新增一条，后台按 limit 取前 N 条就把在线那条挤掉了。已修：workerId 默认用稳定主机名（或设 `REID_WORKER_ID`）、心跳自动清理 3 天前记录、查询按 `lastSeen` 倒序 |
 | 任务卡 running | `node bin/run-one.js --reset`（会把 running 全部回 pending） |
 | 训练一直不开始 | `nvidia-smi` 是否所有卡都忙；`REID_GPU_MIN_FREE_MB` 是否设太高 |
