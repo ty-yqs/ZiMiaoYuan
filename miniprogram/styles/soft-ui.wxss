@@ -160,7 +160,7 @@
   border-radius: var(--radius-chip);
   background: var(--color-primary-soft);
   color: var(--color-primary-dark);
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   letter-spacing: 1rpx;
   box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.55);
@@ -189,7 +189,7 @@
 
 .section-head__count {
   font-family: var(--font-body);
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }
 

@@ -55,7 +55,7 @@
   border-radius: 50%;
   background: rgba(48, 40, 54, 0.5);
   color: #fff;
-  font-size: 20rpx;
+  font-size: 22rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -86,7 +86,7 @@
 }
 
 .add-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }
 
@@ -110,7 +110,7 @@
 .health-section-label {
   display: block;
   margin-bottom: 16rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   line-height: 1.5;
   color: var(--color-text-hint);
 }
@@ -199,7 +199,7 @@
 }
 
 .upload-hint text {
-  font-size: 19rpx;
+  font-size: 21rpx;
   line-height: 1.7;
   color: var(--color-text-hint);
 }
@@ -285,7 +285,7 @@
 
 .ai-sub {
   margin-top: 8rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   line-height: 1.55;
   color: var(--color-text-hint);
 }
@@ -296,7 +296,7 @@
   justify-content: center;
   height: 84rpx;
   border-radius: var(--radius-chip);
-  background: linear-gradient(140deg, #a697b6 0%, #8f7ba0 100%);
+  background: linear-gradient(140deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 500;
@@ -360,14 +360,14 @@
   padding: 6rpx 18rpx;
   border-radius: var(--radius-chip);
   background: var(--color-primary-soft);
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-primary-dark);
 }
 
 .ai-health-reason {
   display: block;
   margin-top: 14rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   line-height: 1.6;
   color: var(--color-text-hint);
 }
@@ -375,7 +375,7 @@
 .ai-disclaimer {
   display: block;
   margin-top: 12rpx;
-  font-size: 19rpx;
+  font-size: 21rpx;
   line-height: 1.6;
   color: var(--color-text-hint);
   opacity: 0.8;
@@ -435,6 +435,6 @@
 .ai-dup-btn-score {
   margin-top: 4rpx;
   font-family: var(--font-num);
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }

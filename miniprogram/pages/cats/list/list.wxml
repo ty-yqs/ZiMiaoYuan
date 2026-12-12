@@ -27,45 +27,45 @@
     </view>
 
     <view class="filter-row">
-      <view class="filter-dropdown-wrap">
-        <van-dropdown-menu active-color="#6B5A7A">
-          <van-dropdown-item
-            options="{{colorOptions}}"
-            value="{{filterColor}}"
-            bind:change="onFilterColor"
-            popup-style="left: 32rpx; right: 32rpx; width: auto; margin-top: 10rpx; border-radius: 28rpx; max-height: 60vh; overflow-y: auto; box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.16);"
-          />
-          <van-dropdown-item
-            options="{{genderOptions}}"
-            value="{{filterGender}}"
-            bind:change="onFilterGender"
-            popup-style="left: 32rpx; right: 32rpx; width: auto; margin-top: 10rpx; border-radius: 28rpx; max-height: 60vh; overflow-y: auto; box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.16);"
-          />
-          <van-dropdown-item
-            options="{{ageOptions}}"
-            value="{{filterAge}}"
-            bind:change="onFilterAge"
-            popup-style="left: 32rpx; right: 32rpx; width: auto; margin-top: 10rpx; border-radius: 28rpx; max-height: 60vh; overflow-y: auto; box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.16);"
-          />
-        </van-dropdown-menu>
+      <view
+        class="filter-btn {{filterCount > 0 ? 'is-active' : ''}}"
+        bind:tap="openFilter"
+        aria-role="button"
+        aria-label="筛选条件"
+      >
+        <van-icon name="filter-o" size="14px" color="{{filterCount > 0 ? '#6B5A7A' : '#7F7786'}}" />
+        <text>筛选</text>
+        <text wx:if="{{filterCount > 0}}" class="filter-btn__count">{{filterCount}}</text>
       </view>
-      <view class="sort-btn {{sortByRating ? 'sort-active' : ''}}" bind:tap="onToggleSort">
+
+      <view
+        class="sort-btn {{sortByRating ? 'sort-active' : ''}}"
+        bind:tap="onToggleSort"
+        aria-role="button"
+        aria-label="按亲人指数排序"
+      >
         <text>亲人</text>
         <view class="sort-arrow">
           <van-icon
             name="{{sortByRating ? (sortOrder === 'desc' ? 'descending' : 'ascending') : 'sort'}}"
             size="13px"
-            color="{{sortByRating ? '#6B5A7A' : '#9B93A1'}}"
+            color="{{sortByRating ? '#6B5A7A' : '#7F7786'}}"
           />
         </view>
       </view>
     </view>
   </view>
 
-  <!-- ==================== 加载中 ==================== -->
-  <view wx:if="{{loading && cats.length === 0}}" class="state-block">
-    <van-loading type="spinner" size="44rpx" color="#9A88AB" />
-    <text class="state-block__text">正在整理档案…</text>
+  <!-- ==================== 加载骨架 ==================== -->
+  <view wx:if="{{loading && cats.length === 0}}" class="cat-grid skeleton-grid">
+    <view class="sk-card" wx:for="{{[1,2,3,4]}}" wx:key="*this">
+      <view class="sk-cover" />
+      <view class="sk-body">
+        <view class="sk-line sk-name" />
+        <view class="sk-line sk-meta" />
+        <view class="sk-line sk-foot" />
+      </view>
+    </view>
   </view>
 
   <!-- ==================== 错误 ==================== -->
@@ -105,5 +105,71 @@
   <view class="fab" wx:if="{{uploadOpen}}" bind:tap="onTapUpload">
     <text class="fab-icon">+</text>
   </view>
+
+
+  <!-- ==================== 筛选弹层 ==================== -->
+  <van-popup
+    show="{{showFilterSheet}}"
+    position="bottom"
+    round="{{true}}"
+    bind:close="closeFilter"
+    custom-style="background: #FAF7FA; overflow: hidden;"
+  >
+    <view class="filter-sheet">
+      <view class="filter-sheet__head">
+        <text class="filter-sheet__title">筛选</text>
+        <view class="filter-sheet__close" bind:tap="closeFilter" aria-role="button" aria-label="关闭筛选">✕</view>
+      </view>
+
+      <scroll-view scroll-y class="filter-sheet__body">
+        <view class="filter-group">
+          <text class="filter-group__title">毛色</text>
+          <view class="filter-chips">
+            <view
+              wx:for="{{colorOptions}}"
+              wx:key="value"
+              class="filter-chip {{tempColor === item.value ? 'is-active' : ''}}"
+              data-type="color"
+              data-value="{{item.value}}"
+              bind:tap="onSheetSelect"
+            >{{item.text}}</view>
+          </view>
+        </view>
+
+        <view class="filter-group">
+          <text class="filter-group__title">性别</text>
+          <view class="filter-chips">
+            <view
+              wx:for="{{genderOptions}}"
+              wx:key="value"
+              class="filter-chip {{tempGender === item.value ? 'is-active' : ''}}"
+              data-type="gender"
+              data-value="{{item.value}}"
+              bind:tap="onSheetSelect"
+            >{{item.text}}</view>
+          </view>
+        </view>
+
+        <view class="filter-group">
+          <text class="filter-group__title">年龄</text>
+          <view class="filter-chips">
+            <view
+              wx:for="{{ageOptions}}"
+              wx:key="value"
+              class="filter-chip {{tempAge === item.value ? 'is-active' : ''}}"
+              data-type="age"
+              data-value="{{item.value}}"
+              bind:tap="onSheetSelect"
+            >{{item.text}}</view>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view class="filter-sheet__footer">
+        <button class="filter-reset" bind:tap="resetFilter">重置</button>
+        <button class="filter-apply" bind:tap="applyFilter">完成</button>
+      </view>
+    </view>
+  </van-popup>
 
 </view>

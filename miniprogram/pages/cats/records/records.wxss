@@ -69,7 +69,7 @@
 }
 
 .record-nickname {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   letter-spacing: 0.5rpx;
   color: var(--color-primary-dark);
@@ -87,7 +87,7 @@
 }
 
 .record-time {
-  font-size: 19rpx;
+  font-size: 21rpx;
   color: var(--color-text-hint);
 }
 
@@ -109,14 +109,14 @@
 }
 
 .note-nickname {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   letter-spacing: 0.5rpx;
   color: var(--color-primary-dark);
 }
 
 .note-time {
-  font-size: 19rpx;
+  font-size: 21rpx;
   color: var(--color-text-hint);
 }
 

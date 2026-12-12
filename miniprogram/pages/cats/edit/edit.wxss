@@ -331,7 +331,7 @@
 }
 
 .rel-mgmt-pending-tag {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-accent);
   background: rgba(242, 166, 90, 0.12);
   padding: 2rpx 8rpx;

@@ -19,6 +19,13 @@ Page({
     filterColor: '',
     filterGender: '',
     filterAge: '',
+    filterCount: 0,
+
+    // 筛选底部弹层
+    showFilterSheet: false,
+    tempColor: '',
+    tempGender: '',
+    tempAge: '',
 
     // 排序
     sortByRating: false,
@@ -108,21 +115,43 @@ Page({
     this.loadCats(true);
   },
 
-  /** 筛选毛色 */
-  onFilterColor(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ filterColor: (e.detail as unknown as string) || '' });
-    this.loadCats(true);
+  /** 打开筛选弹层，先把当前条件复制到临时值 */
+  openFilter() {
+    this.setData({
+      showFilterSheet: true,
+      tempColor: this.data.filterColor,
+      tempGender: this.data.filterGender,
+      tempAge: this.data.filterAge,
+    });
   },
 
-  /** 筛选性别 */
-  onFilterGender(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ filterGender: (e.detail as unknown as string) || '' });
-    this.loadCats(true);
+  closeFilter() {
+    this.setData({ showFilterSheet: false });
   },
 
-  /** 筛选年龄 */
-  onFilterAge(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ filterAge: (e.detail as unknown as string) || '' });
+  /** 弹层内选择筛选项（不立即请求） */
+  onSheetSelect(e: WechatMiniprogram.TouchEvent) {
+    const { type, value } = e.currentTarget.dataset as { type: string; value: string };
+    const key = type === 'color' ? 'tempColor' : type === 'gender' ? 'tempGender' : 'tempAge';
+    this.setData({ [key]: value || '' } as any);
+  },
+
+  /** 重置弹层内临时筛选 */
+  resetFilter() {
+    this.setData({ tempColor: '', tempGender: '', tempAge: '' });
+  },
+
+  /** 应用筛选 */
+  applyFilter() {
+    const { tempColor, tempGender, tempAge } = this.data;
+    const filterCount = (tempColor ? 1 : 0) + (tempGender ? 1 : 0) + (tempAge ? 1 : 0);
+    this.setData({
+      filterColor: tempColor,
+      filterGender: tempGender,
+      filterAge: tempAge,
+      filterCount,
+      showFilterSheet: false,
+    });
     this.loadCats(true);
   },
 

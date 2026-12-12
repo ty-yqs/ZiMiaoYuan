@@ -87,14 +87,14 @@
   border-radius: var(--radius-chip);
   background: rgba(250, 247, 250, 0.7);
   color: var(--color-primary-dark);
-  font-size: 18rpx;
+  font-size: 20rpx;
   line-height: 36rpx;
   letter-spacing: 0.5rpx;
 }
 
 .profile-hero__sub {
   margin-top: 10rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   letter-spacing: 0.5rpx;
   color: var(--color-text-secondary);
 }
@@ -142,7 +142,7 @@
 }
 
 .stat-label {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
 }
@@ -156,7 +156,7 @@
 /* ========== 菜单 ========== */
 .menu-label {
   padding: 34rpx 44rpx 14rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 2rpx;
   color: var(--color-text-hint);
 }
@@ -216,14 +216,14 @@
 
 .menu-desc {
   margin-top: 6rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   line-height: 1.5;
   letter-spacing: 0.3rpx;
   color: var(--color-text-hint);
 }
 
 .menu-value {
-  font-size: 21rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
   flex-shrink: 0;
 }
@@ -242,7 +242,7 @@
   padding: 0 10rpx;
   border-radius: var(--radius-chip);
   text-align: center;
-  font-size: 18rpx;
+  font-size: 20rpx;
   font-weight: 500;
   color: var(--color-danger);
   background: var(--color-danger-soft);
@@ -258,21 +258,21 @@
 }
 
 .brand-line {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
 }
 
 .brand-version {
   font-family: var(--font-num);
-  font-size: 18rpx;
+  font-size: 20rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
   opacity: 0.75;
 }
 
 .brand-icp {
-  font-size: 17rpx;
+  font-size: 20rpx;
   letter-spacing: 0.5rpx;
   color: var(--color-text-hint);
   opacity: 0.6;

@@ -86,7 +86,7 @@
 .submission-time {
   display: block;
   margin-top: 6rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }
 
@@ -135,7 +135,7 @@
 }
 
 .load-more-end {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1.2rpx;
   color: var(--color-text-hint);
 }

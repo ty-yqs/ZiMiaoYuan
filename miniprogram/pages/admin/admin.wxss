@@ -371,16 +371,16 @@
   height: 72rpx;
   line-height: 72rpx;
   font-size: var(--font-sm);
-  color: #FAF7FA;
-  background: #B06B72;
+  color: var(--color-bg-card);
+  background: var(--color-danger);
   border-radius: 36rpx;
   border: none;
   padding: 0;
 }
 
 .reject-confirm-btn[disabled] {
-  background: #EDE8EF;
-  color: #9B93A1;
+  background: var(--color-bg-warm);
+  color: var(--color-text-hint);
 }
 
 /* ==================== AI 用量面板 ==================== */
@@ -413,14 +413,14 @@
 .ai-label {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #9B93A1;
+  color: var(--color-text-hint);
 }
 
 .ai-section-title {
   margin: 32rpx 0 16rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B373F;
+  color: var(--color-text-primary);
 }
 
 .ai-day-row {
@@ -440,7 +440,7 @@
 .ai-day-bar-track {
   flex: 1;
   height: 14rpx;
-  background: #EDE8EF;
+  background: var(--color-bg-warm);
   border-radius: 999rpx;
   overflow: hidden;
 }
@@ -454,8 +454,8 @@
 .ai-day-meta {
   width: 190rpx;
   text-align: right;
-  font-size: 20rpx;
-  color: #9B93A1;
+  font-size: 22rpx;
+  color: var(--color-text-hint);
   flex-shrink: 0;
 }
 
@@ -464,17 +464,17 @@
   justify-content: space-between;
   padding: 14rpx 20rpx;
   margin-bottom: 10rpx;
-  background: #FAF7FA;
+  background: var(--color-bg-card);
   border-radius: 12rpx;
   font-size: 24rpx;
 }
 
 .ai-scene-name {
-  color: #3B373F;
+  color: var(--color-text-primary);
 }
 
 .ai-scene-meta {
-  color: #9B93A1;
+  color: var(--color-text-hint);
   font-size: 22rpx;
 }
 
@@ -482,7 +482,7 @@
   padding: 24rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #B9B2BE;
+  color: var(--color-text-hint);
 }
 
 .ai-error {
@@ -492,7 +492,7 @@
   gap: 16rpx;
   padding: 60rpx 0;
   font-size: 26rpx;
-  color: #9B93A1;
+  color: var(--color-text-hint);
 }
 
 .ai-refresh {
@@ -511,8 +511,8 @@
 .ai-hint {
   display: block;
   margin-top: 20rpx;
-  font-size: 20rpx;
-  color: #B9B2BE;
+  font-size: 22rpx;
+  color: var(--color-text-hint);
   line-height: 1.6;
 }
 
@@ -547,12 +547,12 @@
 }
 
 .ai-health-mark.ok { color: #6E8F7B; }
-.ai-health-mark.bad { color: #B06B72; }
+.ai-health-mark.bad { color: var(--color-danger); }
 
 .ai-health-name {
   flex: 0 0 210rpx;
   font-size: 24rpx;
-  color: #3B373F;
+  color: var(--color-text-primary);
 }
 
 .ai-health-detail {

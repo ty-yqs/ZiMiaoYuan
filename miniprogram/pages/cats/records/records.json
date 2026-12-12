@@ -3,5 +3,6 @@
     "van-loading": "@vant/weapp/loading/index",
     "van-empty": "@vant/weapp/empty/index"
   },
-  "navigationBarTitleText": "发现记录"
+  "navigationBarTitleText": "发现记录",
+  "backgroundColorContent": "#F4F1F4"
 }

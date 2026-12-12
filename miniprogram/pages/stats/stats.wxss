@@ -41,7 +41,7 @@
 }
 
 .stat-hero__label {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   letter-spacing: 3rpx;
   color: var(--color-primary-dark);
@@ -80,7 +80,7 @@
   padding: 0 18rpx;
   border-radius: var(--radius-chip);
   background: rgba(250, 247, 250, 0.58);
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 0.5rpx;
   color: var(--color-primary-dark);
 }
@@ -127,7 +127,7 @@
 }
 
 .ring-cap {
-  font-size: 18rpx;
+  font-size: 20rpx;
   letter-spacing: 1.6rpx;
   color: var(--color-text-secondary);
 }
@@ -173,7 +173,7 @@
 }
 
 .metric__unit {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 400;
   margin-left: 4rpx;
   color: var(--color-text-secondary);
@@ -181,7 +181,7 @@
 
 .metric__label {
   margin-top: 12rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-secondary);
 }
@@ -211,7 +211,7 @@
 }
 
 .distro-sub {
-  font-size: 19rpx;
+  font-size: 21rpx;
   letter-spacing: 0.5rpx;
   color: var(--color-text-hint);
 }
@@ -312,7 +312,7 @@
 }
 
 .status-label {
-  font-size: 19rpx;
+  font-size: 21rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
 }
@@ -326,7 +326,7 @@
 /* ========== 说明 ========== */
 .stats-note {
   padding: 26rpx var(--page-x) 0;
-  font-size: 19rpx;
+  font-size: 21rpx;
   line-height: 1.7;
   letter-spacing: 0.3rpx;
   color: var(--color-text-hint);

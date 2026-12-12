@@ -11,5 +11,6 @@
     "van-empty": "@vant/weapp/empty/index",
     "van-loading": "@vant/weapp/loading/index",
     "cat-card": "/components/cat-card/cat-card"
-  }
+  },
+  "backgroundColorContent": "#F4F1F4"
 }

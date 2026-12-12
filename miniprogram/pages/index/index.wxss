@@ -22,7 +22,7 @@
 }
 
 .home-head__eyebrow {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 2.4rpx;
   color: var(--color-text-hint);
   margin-bottom: 12rpx;
@@ -125,7 +125,7 @@
 }
 
 .hero--fallback__label {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 2.4rpx;
   color: var(--color-primary-dark);
   opacity: 0.8;
@@ -197,7 +197,7 @@
 }
 
 .quick__label {
-  font-size: 21rpx;
+  font-size: 22rpx;
   letter-spacing: 0.4rpx;
   color: var(--color-text-secondary);
   white-space: nowrap;

@@ -1,5 +1,5 @@
 <!-- 自定义底部标签栏：纯图标，中央圆钮垂直居中 -->
-<view class="tabbar">
+<view class="tabbar" aria-role="tablist">
   <block wx:for="{{list}}" wx:key="pagePath">
     <view
       wx:if="{{item.pagePath !== '/pages/feed/feed' || feedOpen}}"
@@ -7,6 +7,9 @@
       bind:tap="switchTab"
       data-index="{{index}}"
       data-path="{{item.pagePath}}"
+      aria-role="tab"
+      aria-label="{{item.text}}"
+      aria-selected="{{selected === index}}"
     >
       <view class="tab__icon-wrap">
         <image

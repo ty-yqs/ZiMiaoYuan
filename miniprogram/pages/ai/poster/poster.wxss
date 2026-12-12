@@ -84,7 +84,7 @@
 
 .ph-text {
   font-size: 28rpx;
-  color: #5A5A5A;
+  color: var(--color-text-secondary);
 }
 
 .ph-note {
@@ -143,7 +143,7 @@
 
 .ai-label {
   margin-top: 16rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }
 
@@ -178,12 +178,12 @@
 
 .btn.disabled {
   background: var(--color-primary-soft);
-  color: #9DBFAE;
+  color: var(--color-primary);
 }
 
 .foot {
   margin-top: 24rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
   text-align: center;
 }

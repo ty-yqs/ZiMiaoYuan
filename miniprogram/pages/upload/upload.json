@@ -8,5 +8,6 @@
     "van-uploader": "@vant/weapp/uploader/index",
     "van-button": "@vant/weapp/button/index",
     "van-toast": "@vant/weapp/toast/index"
-  }
+  },
+  "backgroundColorContent": "#F4F1F4"
 }

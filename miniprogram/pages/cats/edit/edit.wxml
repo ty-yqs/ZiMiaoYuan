@@ -5,7 +5,7 @@
 
   <!-- ==================== 加载中 ==================== -->
   <view wx:if="{{loading}}" class="loading-wrapper">
-    <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
+    <van-loading type="spinner" size="48rpx" color="#9A88AB" />
     <text class="loading-text">加载中...</text>
   </view>
 

@@ -170,7 +170,7 @@
           <view class="record-review-info">
             <view class="record-review-header">
               <van-tag wx:if="{{item.type === 'photo'}}" type="primary" size="mini">{{item.typeLabel}}</van-tag>
-              <van-tag wx:else color="#F2A65A" size="mini">{{item.typeLabel}}</van-tag>
+              <van-tag wx:else color="#B08D5F" size="mini">{{item.typeLabel}}</van-tag>
               <text class="record-cat-name">{{item.catName}}</text>
             </view>
 
@@ -228,7 +228,7 @@
               <van-button
                 type="{{item.adopted ? 'default' : 'primary'}}"
                 size="small"
-                color="#E8A87C"
+                color="#B08D5F"
                 block
                 data-cat-id="{{item._id}}"
                 bind:click="onToggleAdopted"
@@ -238,7 +238,7 @@
               <van-button
                 type="{{item.passedAway ? 'default' : 'primary'}}"
                 size="small"
-                color="#9B9B9B"
+                color="#8A8290"
                 block
                 data-cat-id="{{item._id}}"
                 bind:click="onTogglePassedAway"
@@ -248,7 +248,7 @@
               <van-button
                 type="{{item.missing ? 'default' : 'primary'}}"
                 size="small"
-                color="#9B9B9B"
+                color="#8A8290"
                 block
                 data-cat-id="{{item._id}}"
                 bind:click="onToggleMissing"

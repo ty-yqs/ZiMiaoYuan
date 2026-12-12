@@ -92,7 +92,7 @@
 .bubble.assistant {
   background: var(--color-bg-card);
   color: var(--color-text-primary);
-  border: 1rpx solid #F0E6D8;
+  border: 1rpx solid var(--color-butter-soft);
   border-bottom-left-radius: 6rpx;
   box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.03);
 }
@@ -137,11 +137,11 @@
   margin: 0 2rpx;
   border-radius: 6rpx;
   background: var(--color-bg-warm);
-  color: #8A5A2B;
+  color: var(--color-warning);
 }
 
 .md-f.link {
-  color: #4E9E7C;
+  color: var(--color-success);
   text-decoration: underline;
 }
 
@@ -216,7 +216,7 @@
   font-family: "SF Mono", Menlo, Consolas, monospace;
   font-size: 24rpx;
   line-height: 1.6;
-  color: #5A4A3A;
+  color: var(--color-text-primary);
   white-space: pre;
 }
 
@@ -224,12 +224,12 @@
 .md-quote {
   margin-bottom: 14rpx;
   padding: 4rpx 0 4rpx 18rpx;
-  border-left: 5rpx solid #D9E8DF;
-  color: #7A7A72;
+  border-left: 5rpx solid var(--color-primary-soft);
+  color: var(--color-text-secondary);
 }
 
 .md-quote .md-f {
-  color: #7A7A72;
+  color: var(--color-text-secondary);
   font-size: 27rpx;
 }
 
@@ -294,7 +294,7 @@
 
 .cat-card-hover {
   background: var(--color-bg);
-  border-color: #CFE3D9;
+  border-color: var(--color-primary-soft);
 }
 
 .cat-avatar {
@@ -312,7 +312,7 @@
   justify-content: center;
   font-size: 30rpx;
   font-weight: 600;
-  color: #B8A98C;
+  color: var(--color-butter);
   overflow: hidden;
 }
 
@@ -340,8 +340,8 @@
 .cat-meta {
   display: block;
   margin-top: 6rpx;
-  font-size: 21rpx;
-  color: #9A9A90;
+  font-size: 22rpx;
+  color: var(--color-text-hint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -353,23 +353,23 @@
   margin-left: 8rpx;
   padding: 2rpx 8rpx;
   border-radius: 6rpx;
-  font-size: 18rpx;
+  font-size: 20rpx;
   line-height: 1.5;
 }
 
 .cat-badge.missing {
   background: var(--color-butter-soft);
-  color: #B8791F;
+  color: var(--color-warning);
 }
 
 .cat-badge.adopted {
   background: var(--color-primary-soft);
-  color: #4E9E7C;
+  color: var(--color-success);
 }
 
 .cat-badge.away {
-  background: #F2F2F4;
-  color: #8A8A94;
+  background: var(--color-bg-warm);
+  color: var(--color-text-secondary);
 }
 
 .cat-arrow {
@@ -377,7 +377,7 @@
   margin-left: 6rpx;
   font-size: 30rpx;
   line-height: 1;
-  color: #D5CDBE;
+  color: var(--color-text-hint);
 }
 
 /* ============ 工具轨迹 ============ */
@@ -391,9 +391,9 @@
 }
 
 .tools-label {
-  font-size: 20rpx;
+  font-size: 22rpx;
   line-height: 1;
-  color: #AAAAAA;
+  color: var(--color-text-hint);
 }
 
 /* 胶囊里的文字要垂直居中：
@@ -406,9 +406,9 @@
   white-space: nowrap;
   padding: 6rpx 14rpx;
   border-radius: 999rpx;
-  font-size: 20rpx;
-  background: #F4F4F4;
-  color: #888888;
+  font-size: 22rpx;
+  background: var(--color-bg-warm);
+  color: var(--color-text-secondary);
 }
 
 .tool-item.ok {
@@ -417,7 +417,7 @@
 }
 
 .tool-item.fail {
-  background: #FFF1F0;
+  background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 
@@ -434,8 +434,8 @@
 }
 
 .reasoning-label {
-  font-size: 20rpx;
-  color: #C0B090;
+  font-size: 22rpx;
+  color: var(--color-text-hint);
   margin-bottom: 6rpx;
 }
 
@@ -451,7 +451,7 @@
 
 .reasoning-text {
   font-size: 22rpx;
-  color: #9A8E7C;
+  color: var(--color-text-hint);
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
@@ -470,7 +470,7 @@
 .reasoning-toggle {
   align-self: flex-start;
   margin-top: 10rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   color: var(--color-primary);
 }
 
@@ -489,9 +489,9 @@
 }
 
 .meta-tag {
-  font-size: 20rpx;
-  color: #C97B2E;
-  background: #FFF3E0;
+  font-size: 22rpx;
+  color: var(--color-warning);
+  background: var(--color-butter-soft);
   padding: 2rpx 10rpx;
   border-radius: 6rpx;
 }
@@ -505,7 +505,7 @@
   flex-shrink: 0;
   padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
   background: var(--color-bg-card);
-  border-top: 1rpx solid #F2EADD;
+  border-top: 1rpx solid var(--color-butter-soft);
 }
 
 .quick-row {
@@ -518,7 +518,7 @@
   margin-right: 12rpx;
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
-  background: #F6F9F7;
+  background: var(--color-sage-soft);
   border: 1rpx solid var(--color-primary-soft);
   font-size: 22rpx;
   color: var(--color-primary-dark);
@@ -535,7 +535,7 @@
   height: 76rpx;
   padding: 0 24rpx;
   border-radius: 38rpx;
-  background: #F7F7F5;
+  background: var(--color-bg);
   font-size: 28rpx;
   color: var(--color-text-primary);
 }
@@ -548,7 +548,7 @@
   width: 76rpx;
   height: 76rpx;
   border-radius: 50%;
-  background: #F2F6F3;
+  background: var(--color-sage-soft);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -556,7 +556,7 @@
 }
 
 .mic.recording {
-  background: #FFE9E5;
+  background: var(--color-blush-soft);
 }
 
 .mic-icon {
@@ -565,7 +565,7 @@
 }
 
 .mic.recording .mic-icon {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-danger);
 }
 
@@ -583,7 +583,7 @@
 }
 
 .send-btn.disabled {
-  background: #CFE6DB;
+  background: var(--color-primary-soft);
 }
 
 .record-tip {
@@ -597,7 +597,7 @@
 .foot-note {
   display: block;
   margin-top: 10rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
   text-align: center;
 }

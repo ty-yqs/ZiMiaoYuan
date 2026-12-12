@@ -1,4 +1,5 @@
 {
   "navigationBarTitleText": "领养海报",
-  "usingComponents": {}
+  "usingComponents": {},
+  "backgroundColorContent": "#F4F1F4"
 }

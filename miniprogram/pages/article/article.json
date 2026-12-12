@@ -2,5 +2,6 @@
   "navigationBarTitleText": "文章",
   "usingComponents": {
     "van-empty": "@vant/weapp/empty/index"
-  }
+  },
+  "backgroundColorContent": "#F4F1F4"
 }

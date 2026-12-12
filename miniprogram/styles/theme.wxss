@@ -43,7 +43,7 @@ page {
   /* ========== 文字 ========== */
   --color-text-primary: #3B373F;
   --color-text-secondary: #6F6775;
-  --color-text-hint: #9B93A1;
+  --color-text-hint: #746C7C;
   --color-text-inverse: #FCFAFD;
 
   /* ========== 描边 / 分隔 ========== */
@@ -97,8 +97,8 @@ page {
   --page-x: 32rpx;
 
   /* ========== 字体 ========== */
-  --font-xs: 22rpx;
-  --font-sm: 24rpx;
+  --font-xs: 24rpx;
+  --font-sm: 26rpx;
   --font-md: 28rpx;
   --font-lg: 32rpx;
   --font-xl: 40rpx;
@@ -181,6 +181,13 @@ page {
 
   --dialog-background-color: var(--color-bg-card);
   --dialog-border-radius: 40rpx;
+  --popup-round-border-radius: 56rpx;
+  --action-sheet-item-background: var(--color-bg-card);
+  --action-sheet-item-text-color: var(--color-text-primary);
+  --action-sheet-item-font-size: 28rpx;
+  --action-sheet-cancel-text-color: var(--color-text-secondary);
+  --action-sheet-cancel-padding-color: var(--color-bg);
+  --action-sheet-header-font-size: 30rpx;
   --popup-background-color: var(--color-bg-card);
   --overlay-background-color: rgba(48, 40, 54, 0.38);
 
@@ -288,7 +295,7 @@ page {
 }
 
 .eyebrow {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   letter-spacing: 2rpx;
   color: var(--color-text-hint);

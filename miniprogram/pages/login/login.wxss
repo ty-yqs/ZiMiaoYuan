@@ -74,7 +74,7 @@
 
 .avatar-hint {
   margin-top: 24rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   letter-spacing: 0.5rpx;
   color: var(--color-primary-dark);
 }
@@ -86,7 +86,7 @@
 
 .nickname-label {
   margin-bottom: 14rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
 }

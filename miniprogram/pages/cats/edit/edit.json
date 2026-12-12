@@ -3,5 +3,6 @@
   "usingComponents": {
     "van-loading": "@vant/weapp/loading/index",
     "van-empty": "@vant/weapp/empty/index"
-  }
+  },
+  "backgroundColorContent": "#F4F1F4"
 }

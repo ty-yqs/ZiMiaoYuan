@@ -101,7 +101,7 @@
 
 .support-reward__sub {
   margin-top: 8rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   line-height: 1.6;
   color: var(--color-text-hint);
 }
@@ -120,7 +120,7 @@
 .support-reward__hint {
   display: block;
   margin-top: 20rpx;
-  font-size: 20rpx;
+  font-size: 22rpx;
   line-height: 1.65;
   color: var(--color-text-hint);
 }
@@ -128,7 +128,7 @@
 .support-reward__compat {
   display: block;
   margin-top: 8rpx;
-  font-size: 18rpx;
+  font-size: 20rpx;
   line-height: 1.65;
   color: var(--color-text-hint);
   opacity: 0.72;
@@ -184,7 +184,7 @@
 }
 
 .support-footer__line {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
   opacity: 0.8;

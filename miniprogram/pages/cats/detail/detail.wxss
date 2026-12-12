@@ -90,7 +90,7 @@
   height: 40rpx;
   padding: 0 18rpx;
   border-radius: var(--radius-chip);
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   letter-spacing: 0.5rpx;
   line-height: 1;
@@ -154,7 +154,7 @@
 }
 
 .section-more {
-  font-size: 21rpx;
+  font-size: 22rpx;
   letter-spacing: 0.3rpx;
   color: var(--color-primary-dark);
   flex-shrink: 0;
@@ -212,7 +212,7 @@
 
 .talk-sub {
   margin-top: 6rpx;
-  font-size: 21rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }
 
@@ -278,7 +278,7 @@
 }
 
 .rating-count {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
 }
 
@@ -341,7 +341,7 @@
 }
 
 .health-label {
-  font-size: 21rpx;
+  font-size: 22rpx;
   letter-spacing: 0.5rpx;
   color: var(--color-text-hint);
 }
@@ -410,7 +410,7 @@
 }
 
 .rel-label {
-  font-size: 19rpx;
+  font-size: 21rpx;
   letter-spacing: 1rpx;
   color: var(--color-primary-dark);
   font-weight: 500;
@@ -424,7 +424,7 @@
 }
 
 .rel-desc {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: var(--color-text-hint);
   margin-top: 4rpx;
 }
@@ -465,13 +465,13 @@
 }
 
 .note-nickname {
-  font-size: 21rpx;
+  font-size: 22rpx;
   color: var(--color-primary-dark);
   font-weight: 500;
 }
 
 .note-time {
-  font-size: 19rpx;
+  font-size: 21rpx;
   color: var(--color-text-hint);
 }
 
@@ -492,7 +492,7 @@
 
 .record-month {
   display: block;
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1rpx;
   color: var(--color-text-hint);
   margin: 20rpx 0 12rpx;
@@ -528,7 +528,7 @@
 }
 
 .vaccine-note-text {
-  font-size: 19rpx;
+  font-size: 21rpx;
   letter-spacing: 0.3rpx;
   color: var(--color-text-hint);
 }
@@ -649,7 +649,7 @@
 }
 
 .sticky-note-hint text {
-  font-size: 19rpx;
+  font-size: 21rpx;
   color: var(--color-text-hint);
 }
 
@@ -662,7 +662,7 @@
 }
 
 .sticky-note-count {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-family: var(--font-num);
   color: var(--color-text-hint);
 }

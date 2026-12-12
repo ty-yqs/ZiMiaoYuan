@@ -8,5 +8,6 @@
     "van-empty": "@vant/weapp/empty/index",
     "van-loading": "@vant/weapp/loading/index"
   },
-  "navigationBarTitleText": "我的提交"
+  "navigationBarTitleText": "我的提交",
+  "backgroundColorContent": "#F4F1F4"
 }

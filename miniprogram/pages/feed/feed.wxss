@@ -52,7 +52,7 @@
 }
 
 .feed-time {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 0.3rpx;
   color: var(--color-text-hint);
 }
@@ -109,7 +109,7 @@
 }
 
 .load-more-end {
-  font-size: 20rpx;
+  font-size: 22rpx;
   letter-spacing: 1.2rpx;
   color: var(--color-text-hint);
 }

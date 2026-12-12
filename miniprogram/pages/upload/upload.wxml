@@ -199,6 +199,7 @@
 
   <!-- ==================== 毛色选择器 ==================== -->
   <van-action-sheet
+    round="{{true}}"
     show="{{showColorPicker}}"
     title="选择毛色"
     bind:close="onCloseColorPicker"
@@ -218,6 +219,7 @@
 
   <!-- ==================== 性别选择器 ==================== -->
   <van-action-sheet
+    round="{{true}}"
     show="{{showGenderPicker}}"
     title="选择性别"
     bind:close="onCloseGenderPicker"
@@ -237,6 +239,7 @@
 
   <!-- ==================== 年龄选择器 ==================== -->
   <van-action-sheet
+    round="{{true}}"
     show="{{showAgePicker}}"
     title="选择年龄段"
     bind:close="onCloseAgePicker"
