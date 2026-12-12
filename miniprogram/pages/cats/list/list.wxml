@@ -112,6 +112,7 @@
     show="{{showFilterSheet}}"
     position="bottom"
     round="{{true}}"
+    z-index="{{1200}}"
     bind:close="closeFilter"
     custom-style="background: #FAF7FA; overflow: hidden;"
   >
