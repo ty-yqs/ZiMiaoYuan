@@ -162,8 +162,8 @@ Page({
       const formatValue = (key: string, value: any): string => {
         if (key === 'health' && typeof value === 'object') {
           const parts: string[] = [];
-          if (value.sterilized) parts.push('已绝育'); else parts.push('未绝育');
-          if (value.vaccinated) parts.push('已打疫苗'); else parts.push('未打疫苗');
+          if (value.sterilized) parts.push('已绝育'); else parts.push('待绝育');
+          if (value.vaccinated) parts.push('已打疫苗'); else parts.push('待打疫苗');
           return parts.join('，');
         }
         return String(value);

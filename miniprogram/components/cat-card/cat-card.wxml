@@ -50,8 +50,8 @@
 
     <view class="card-footer">
       <view class="health-tags" wx:if="{{cat.health}}">
-        <text class="health-chip {{cat.health.sterilized ? 'is-on' : ''}}">{{cat.health.sterilized ? '已绝育' : '未绝育'}}</text>
-        <text class="health-chip {{cat.health.vaccinated ? 'is-on' : ''}}">{{cat.health.vaccinated ? '已免疫' : '未免疫'}}</text>
+        <text class="health-chip {{cat.health.sterilized ? 'is-on' : ''}}">{{cat.health.sterilized ? '已绝育' : '待绝育'}}</text>
+        <text class="health-chip {{cat.health.vaccinated ? 'is-on' : ''}}">{{cat.health.vaccinated ? '已免疫' : '待免疫'}}</text>
       </view>
       <view class="rating-display" wx:if="{{ratingDisplay}}">
         <image class="rating-icon" src="/images/icons/soft/star-fill.png" mode="aspectFit" />

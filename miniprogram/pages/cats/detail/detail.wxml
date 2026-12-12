@@ -118,7 +118,7 @@
           bind:tap="onToggleHealth"
         >
           <image class="health-icon-img" src="/images/icons/soft/{{cat.health.sterilized ? 'lock-fill' : 'lock-open'}}.png" mode="aspectFit" />
-          <text class="health-label">{{cat.health.sterilized ? '已绝育' : '未绝育'}}</text>
+          <text class="health-label">{{cat.health.sterilized ? '已绝育' : '待绝育'}}</text>
         </view>
         <view
           class="health-item {{cat.health.vaccinated ? 'done' : ''}} {{isAdmin ? 'editable' : ''}}"
@@ -126,7 +126,7 @@
           bind:tap="onToggleHealth"
         >
           <image class="health-icon-img" src="/images/icons/soft/shield.png" mode="aspectFit" />
-          <text class="health-label">{{cat.health.vaccinated ? '已打疫苗' : '未打疫苗'}}</text>
+          <text class="health-label">{{cat.health.vaccinated ? '已打疫苗' : '待打疫苗'}}</text>
         </view>
       </view>
     </view>

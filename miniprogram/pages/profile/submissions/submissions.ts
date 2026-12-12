@@ -201,8 +201,8 @@ Page({
           if (key === 'health') {
             const h = value as any;
             const parts: string[] = [];
-            if (h.sterilized !== undefined) parts.push(h.sterilized ? '已绝育' : '未绝育');
-            if (h.vaccinated !== undefined) parts.push(h.vaccinated ? '已疫苗' : '未疫苗');
+            if (h.sterilized !== undefined) parts.push(h.sterilized ? '已绝育' : '待绝育');
+            if (h.vaccinated !== undefined) parts.push(h.vaccinated ? '已疫苗' : '待疫苗');
             changes.push(`${label}: ${parts.join('、') || '无变更'}`);
           } else {
             changes.push(`${label}: ${value}`);

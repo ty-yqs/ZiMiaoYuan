@@ -58,10 +58,10 @@
 
           <view class="review-health">
             <text class="health-item {{item.health && item.health.sterilized ? 'done' : ''}}">
-              {{item.health && item.health.sterilized ? '已绝育' : '未绝育'}}
+              {{item.health && item.health.sterilized ? '已绝育' : '待绝育'}}
             </text>
             <text class="health-item {{item.health && item.health.vaccinated ? 'done' : ''}}">
-              {{item.health && item.health.vaccinated ? '已打疫苗' : '未打疫苗'}}
+              {{item.health && item.health.vaccinated ? '已打疫苗' : '待打疫苗'}}
             </text>
           </view>
 

@@ -72,7 +72,7 @@ function formatFieldValue(key: string, value: any): string {
   if (key === 'gender') return GENDER_LABEL[value] || String(value ?? '');
   if (key === 'age') return AGE_LABEL[value] || String(value ?? '');
   if (key === 'health' && typeof value === 'object') {
-    const parts = [value.sterilized ? '已绝育' : '未绝育', value.vaccinated ? '已疫苗' : '未疫苗'];
+    const parts = [value.sterilized ? '已绝育' : '待绝育', value.vaccinated ? '已疫苗' : '待疫苗'];
     return parts.join(' / ');
   }
   return String(value ?? '');

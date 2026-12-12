@@ -30,7 +30,7 @@
     <!-- 在册猫咪 + 绝育率 -->
     <view class="stat-hero">
       <view class="stat-hero__left">
-        <text class="stat-hero__label">在册猫咪</text>
+        <text class="stat-hero__label">在校在册猫咪</text>
         <view class="stat-hero__big">
           <text class="stat-hero__num">{{catCount}}</text>
           <text class="stat-hero__unit">只</text>

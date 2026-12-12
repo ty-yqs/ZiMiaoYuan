@@ -64,10 +64,10 @@
         <text class="form-label">健康状态（点击按钮更改）</text>
         <view class="health-toggles">
           <view class="health-toggle {{healthSterilized ? 'on' : ''}}" bind:tap="onToggleSterilized">
-            <text class="health-toggle-text">{{healthSterilized ? '已绝育' : '未绝育'}}</text>
+            <text class="health-toggle-text">{{healthSterilized ? '已绝育' : '待绝育'}}</text>
           </view>
           <view class="health-toggle {{healthVaccinated ? 'on' : ''}}" bind:tap="onToggleVaccinated">
-            <text class="health-toggle-text">{{healthVaccinated ? '已打疫苗' : '未打疫苗'}}</text>
+            <text class="health-toggle-text">{{healthVaccinated ? '已打疫苗' : '待打疫苗'}}</text>
           </view>
         </view>
       </view>
