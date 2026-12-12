@@ -33,7 +33,7 @@ Page({
     cacheCount: 0,
 
     loading: true,
-    showVersion: '3.2.0',
+    showVersion: '3.3.0',
   },
 
   onLoad() {
@@ -253,6 +253,11 @@ Page({
   /** 跳转管理员页面 */
   onGoAdmin() {
     wx.navigateTo({ url: ROUTES.ADMIN });
+  },
+
+  /** 支持我们 */
+  onSupport() {
+    wx.navigateTo({ url: ROUTES.SUPPORT });
   },
 
   /** 关于小程序 */

@@ -4,12 +4,12 @@
 <view class="page-container">
 
   <!-- ==================== Tab 切换（始终显示） ==================== -->
-  <van-tabs active="{{activeTab}}" bind:click="onTabChange" color="#7EC8A8">
+  <van-tabs active="{{activeTab}}" bind:click="onTabChange" color="#9A88AB">
 
     <van-tab title="待审核 ({{pendingCats.length}})">
       <!-- 加载中 -->
       <block wx:if="{{loading}}">
-        <view class="tab-loading"><van-loading type="spinner" size="48rpx" color="#7EC8A8" /><text class="loading-text">加载中...</text></view>
+        <view class="tab-loading"><van-loading type="spinner" size="48rpx" color="#9A88AB" /><text class="loading-text">加载中...</text></view>
       </block>
 
       <!-- 空状态 -->
@@ -75,7 +75,7 @@
           <van-button
             type="primary"
             size="small"
-            color="#7EC8A8"
+            color="#9A88AB"
             data-cat-id="{{item._id}}"
             bind:click="onApprove"
           >通过</van-button>
@@ -92,7 +92,7 @@
 
     <van-tab title="编辑审核 ({{pendingEdits.length}})">
       <block wx:if="{{loading}}">
-        <view class="tab-loading"><van-loading type="spinner" size="48rpx" color="#7EC8A8" /><text class="loading-text">加载中...</text></view>
+        <view class="tab-loading"><van-loading type="spinner" size="48rpx" color="#9A88AB" /><text class="loading-text">加载中...</text></view>
       </block>
 
       <block wx:elif="{{pendingEdits.length === 0}}">
@@ -138,7 +138,7 @@
           <van-button
             type="primary"
             size="small"
-            color="#7EC8A8"
+            color="#9A88AB"
             data-proposal-id="{{item._id}}"
             bind:click="onApproveEdit"
           >通过</van-button>
@@ -155,7 +155,7 @@
 
     <van-tab title="记录审核 ({{pendingRecords.length}})">
       <block wx:if="{{loading}}">
-        <view class="tab-loading"><van-loading type="spinner" size="48rpx" color="#7EC8A8" /><text class="loading-text">加载中...</text></view>
+        <view class="tab-loading"><van-loading type="spinner" size="48rpx" color="#9A88AB" /><text class="loading-text">加载中...</text></view>
       </block>
 
       <block wx:elif="{{pendingRecords.length === 0}}">
@@ -203,7 +203,7 @@
             <van-button
               type="primary"
               size="small"
-              color="#7EC8A8"
+              color="#9A88AB"
               data-record-id="{{item._id}}"
               bind:click="onApproveRecord"
             >通过</van-button>
@@ -222,7 +222,7 @@
       <!-- 瀑布流猫咪卡片 -->
       <block wx:if="{{allCats.length > 0}}">
         <view wx:for="{{allCats}}" wx:key="_id">
-          <cat-card cat="{{item}}" showLocation="{{false}}" />
+          <cat-card cat="{{item}}" showLocation="{{false}}" mode="compact" />
           <view class="admin-card-actions">
             <view class="action-cell">
               <van-button
@@ -270,7 +270,7 @@
 
         <!-- 加载更多 -->
         <view class="load-more">
-          <van-loading wx:if="{{allCatsLoading}}" type="spinner" size="32rpx" color="#7EC8A8" />
+          <van-loading wx:if="{{allCatsLoading}}" type="spinner" size="32rpx" color="#9A88AB" />
           <text wx:elif="{{!allCatsHasMore}}">—— 已经到底了 ——</text>
         </view>
       </block>
@@ -282,7 +282,7 @@
 
       <!-- 首次加载中 -->
       <view class="tab-loading" wx:else>
-        <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
+        <van-loading type="spinner" size="48rpx" color="#9A88AB" />
         <text class="loading-text">加载中...</text>
       </view>
     </van-tab>
@@ -290,7 +290,7 @@
     <van-tab title="AI 面板" wx:if="{{aiOpen}}">
       <view class="ai-panel">
         <view class="tab-loading" wx:if="{{aiStatsLoading}}">
-          <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
+          <van-loading type="spinner" size="48rpx" color="#9A88AB" />
           <text class="loading-text">统计中...</text>
         </view>
 

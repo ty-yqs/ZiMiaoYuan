@@ -1,165 +1,343 @@
 /**
- * 数据统计页样式
+ * 数据统计页 — 藕荷
  */
 
-/* ========== 加载 & 错误 ========== */
-.loading-wrapper {
+.stats-page {
+  padding-top: 4rpx;
+}
+
+/* ========== 在册猫咪 + 绝育率 ========== */
+.stat-hero {
+  position: relative;
+  margin: 0 var(--page-x);
+  padding: 40rpx;
+  border-radius: var(--radius-hero);
+  background:
+    radial-gradient(300rpx 230rpx at 100% 0%, rgba(255, 255, 255, 0.72), transparent 70%),
+    linear-gradient(142deg, #e7dfee 0%, #f6f1f6 58%, #efe2e7 100%);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.stat-hero::before {
+  content: "";
+  position: absolute;
+  right: -70rpx;
+  top: -90rpx;
+  width: 300rpx;
+  height: 300rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.stat-hero__left {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  z-index: 1;
+}
+
+.stat-hero__label {
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 3rpx;
+  color: var(--color-primary-dark);
+  opacity: 0.82;
+}
+
+.stat-hero__big {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+
+.stat-hero__num {
+  font-family: var(--font-num);
+  font-size: 92rpx;
+  font-weight: 400;
+  letter-spacing: -2rpx;
+  line-height: 1;
+  color: var(--color-text-primary);
+}
+
+.stat-hero__unit {
+  font-size: 22rpx;
+  color: var(--color-text-secondary);
+}
+
+.stat-hero__delta {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8rpx;
+  align-self: flex-start;
+  margin-top: 18rpx;
+  height: 40rpx;
+  padding: 0 18rpx;
+  border-radius: var(--radius-chip);
+  background: rgba(250, 247, 250, 0.58);
+  font-size: 20rpx;
+  letter-spacing: 0.5rpx;
+  color: var(--color-primary-dark);
+}
+
+.delta-dot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+/* 环形图 */
+.ring {
+  position: relative;
+  width: 188rpx;
+  height: 188rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.ring van-circle {
+  width: 188rpx;
+  height: 188rpx;
+}
+
+.ring-center {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-top: 200rpx;
+  gap: 2rpx;
 }
 
-.loading-text {
-  font-size: var(--font-sm);
-  color: var(--color-text-hint);
-  margin-top: var(--spacing-md);
-}
-
-.error-wrapper {
-  padding-top: 200rpx;
-  text-align: center;
-}
-
-.retry-btn {
-  display: inline-block;
-  margin-top: var(--spacing-md);
-  padding: 12rpx 40rpx;
-  color: var(--color-primary);
-  font-size: var(--font-md);
-  border: 1rpx solid var(--color-primary);
-  border-radius: var(--radius-round);
-}
-
-/* ========== 概览卡片网格 ========== */
-.overview-grid {
-  display: flex;
-  flex-wrap: wrap;
-  margin: var(--spacing-md);
-  gap: var(--spacing-sm);
-}
-
-.stat-card {
-  width: calc(50% - var(--spacing-sm) / 2);
-  background: var(--color-bg-card);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--spacing-lg) var(--spacing-md);
-  box-sizing: border-box;
-}
-
-.stat-card-icon {
-  font-size: 48rpx;
-  margin-bottom: var(--spacing-xs);
-}
-
-.stat-card-number {
-  font-size: 48rpx;
-  font-weight: 700;
-  color: var(--color-primary-dark);
-  line-height: 1.2;
-}
-
-.stat-card-label {
-  font-size: var(--font-xs);
-  color: var(--color-text-hint);
-  margin-top: 4rpx;
-}
-
-/* ========== 累计记录 ========== */
-.record-summary {
-  margin: var(--spacing-md);
-  padding: var(--spacing-md);
-}
-
-.section-title {
-  font-size: var(--font-md);
-  font-weight: 600;
+.ring-num {
+  font-family: var(--font-num);
+  font-size: 40rpx;
+  font-weight: 500;
+  letter-spacing: -1rpx;
+  line-height: 1;
   color: var(--color-text-primary);
 }
 
-.record-total {
-  font-size: var(--font-lg);
-  font-weight: 700;
-  color: var(--color-primary);
+.ring-cap {
+  font-size: 18rpx;
+  letter-spacing: 1.6rpx;
+  color: var(--color-text-secondary);
 }
 
-/* ========== 分布卡片 ========== */
+/* ========== 指标格 ========== */
+.metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin: 24rpx var(--page-x) 0;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  padding: 24rpx 26rpx;
+  border-radius: 38rpx;
+  box-shadow: var(--shadow-xs);
+  min-height: 164rpx;
+}
+
+.metric--sage { background: var(--color-sage-soft); }
+.metric--lilac { background: var(--color-primary-soft); }
+.metric--blush { background: var(--color-blush-soft); }
+.metric--butter { background: var(--color-butter-soft); }
+
+.metric__icon {
+  width: 32rpx;
+  height: 32rpx;
+  opacity: 0.82;
+}
+
+.metric__num {
+  display: flex;
+  align-items: baseline;
+  margin-top: 14rpx;
+  font-family: var(--font-num);
+  font-size: 42rpx;
+  font-weight: 500;
+  letter-spacing: -1rpx;
+  line-height: 1;
+  color: var(--color-text-primary);
+}
+
+.metric__unit {
+  font-size: 20rpx;
+  font-weight: 400;
+  margin-left: 4rpx;
+  color: var(--color-text-secondary);
+}
+
+.metric__label {
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  letter-spacing: 1rpx;
+  color: var(--color-text-secondary);
+}
+
+/* ========== 分布卡 ========== */
 .distro-card {
-  margin: var(--spacing-sm) var(--spacing-md);
-  padding: var(--spacing-md);
+  margin: 24rpx var(--page-x) 0;
+  padding: 32rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.distro-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.distro-title {
+  font-family: var(--font-display);
+  font-size: 30rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+  color: var(--color-text-primary);
+}
+
+.distro-sub {
+  font-size: 19rpx;
+  letter-spacing: 0.5rpx;
+  color: var(--color-text-hint);
 }
 
 .distro-list {
-  margin-top: var(--spacing-md);
+  margin-top: 26rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
 }
 
 .distro-item {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  margin-bottom: var(--spacing-sm);
-}
-
-.distro-item:last-child {
-  margin-bottom: 0;
+  gap: 16rpx;
 }
 
 .distro-name {
-  width: 120rpx;
-  font-size: var(--font-sm);
-  color: var(--color-text-secondary);
+  width: 104rpx;
   flex-shrink: 0;
+  font-size: 23rpx;
+  letter-spacing: 0.4rpx;
+  color: var(--color-text-secondary);
 }
 
-.distro-bar-bg {
+.distro-track {
   flex: 1;
-  height: 20rpx;
+  height: 14rpx;
+  border-radius: var(--radius-chip);
   background: var(--color-bg-warm);
-  border-radius: 10rpx;
-  margin: 0 var(--spacing-sm);
+  box-shadow: var(--shadow-inset-soft);
   overflow: hidden;
 }
 
-.distro-bar-fill {
+.distro-fill {
   height: 100%;
-  border-radius: 10rpx;
-  transition: width 0.6s ease;
-}
-
-.color-bar {
-  background: linear-gradient(90deg, #F2A65A, #E8B4B8);
-}
-
-.gender-bar {
-  background: linear-gradient(90deg, #7EC8A8, #5BA4CF);
-}
-
-.age-bar {
-  background: linear-gradient(90deg, #B8A9D4, #7EC8A8);
+  border-radius: var(--radius-chip);
+  background: var(--color-primary);
+  box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.35);
+  transition: width 0.5s ease;
 }
 
 .distro-count {
-  width: 60rpx;
-  text-align: right;
-  font-size: var(--font-sm);
-  font-weight: 600;
-  color: var(--color-primary-dark);
+  width: 48rpx;
   flex-shrink: 0;
+  text-align: right;
+  font-family: var(--font-num);
+  font-size: 22rpx;
+  font-weight: 500;
+  color: var(--color-text-primary);
 }
 
-.special-bar {
-  background: linear-gradient(90deg, #9B9B9B, #C4C4C4);
+/* 每张卡按行分配低饱和色 */
+.distro-card--color .distro-item:nth-child(1) .distro-fill { background: #a697b6; }
+.distro-card--color .distro-item:nth-child(2) .distro-fill { background: #8faf9f; }
+.distro-card--color .distro-item:nth-child(3) .distro-fill { background: #8fa6bf; }
+.distro-card--color .distro-item:nth-child(4) .distro-fill { background: #c7a87a; }
+.distro-card--color .distro-item:nth-child(5) .distro-fill { background: #c08f99; }
+.distro-card--color .distro-item:nth-child(6) .distro-fill { background: #b7b0a6; }
+
+.distro-card--gender .distro-item:nth-child(1) .distro-fill { background: #8fa6bf; }
+.distro-card--gender .distro-item:nth-child(2) .distro-fill { background: #c08f99; }
+.distro-card--gender .distro-item:nth-child(3) .distro-fill { background: #b7b0a6; }
+
+.distro-card--age .distro-item:nth-child(1) .distro-fill { background: #c7a87a; }
+.distro-card--age .distro-item:nth-child(2) .distro-fill { background: #8faf9f; }
+.distro-card--age .distro-item:nth-child(3) .distro-fill { background: #a697b6; }
+.distro-card--age .distro-item:nth-child(4) .distro-fill { background: #b7b0a6; }
+
+/* ========== 其他状态 ========== */
+.status-card {
+  margin: 24rpx var(--page-x) 0;
+  padding: 30rpx 8rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
 }
 
-.stats-note {
-  margin: var(--spacing-sm) var(--spacing-md);
+.status-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
 }
 
-.stats-note text {
-  font-size: var(--font-xs);
+.status-num {
+  font-family: var(--font-num);
+  font-size: 38rpx;
+  font-weight: 500;
+  letter-spacing: -0.5rpx;
+  line-height: 1;
+  color: var(--color-text-primary);
+}
+
+.status-label {
+  font-size: 19rpx;
+  letter-spacing: 1rpx;
   color: var(--color-text-hint);
+}
+
+.status-divider {
+  width: 1rpx;
+  height: 44rpx;
+  background: var(--color-hairline);
+}
+
+/* ========== 说明 ========== */
+.stats-note {
+  padding: 26rpx var(--page-x) 0;
+  font-size: 19rpx;
+  line-height: 1.7;
+  letter-spacing: 0.3rpx;
+  color: var(--color-text-hint);
+  text-align: justify;
+}
+
+/* ========== 加载 / 错误 ========== */
+.state-block {
+  padding-top: 140rpx;
+}
+
+.error-wrapper {
+  padding-top: 120rpx;
 }

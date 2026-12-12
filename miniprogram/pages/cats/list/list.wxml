@@ -2,51 +2,70 @@
   猫咪档案列表页
   支持搜索、筛选、触底加载
 -->
-<view class="page-container">
+<view class="page-container list-page">
 
-  <!-- ==================== 顶部固定区 ==================== -->
+  <!-- ==================== 页面标题 ==================== -->
+  <view class="page-head">
+    <view>
+      <text class="page-head__title">猫咪档案</text>
+      <text class="page-head__sub">记录校园里的每一只猫咪</text>
+    </view>
+    <text class="count-pill" wx:if="{{total > 0}}">{{total}} 只</text>
+  </view>
+
+  <!-- ==================== 搜索 + 筛选（滚动吸顶） ==================== -->
   <view class="sticky-header">
-    <view class="search-bar">
+    <view class="search-shell">
       <van-search
         value="{{searchKeyword}}"
         placeholder="搜索猫咪名字"
         bind:search="onSearch"
         bind:clear="onSearch"
         shape="round"
-        background="#FFF8EC"
+        background="transparent"
       />
     </view>
-    <view class="filter-bar">
+
+    <view class="filter-row">
       <view class="filter-dropdown-wrap">
-        <van-dropdown-menu active-color="#7EC8A8">
+        <van-dropdown-menu active-color="#6B5A7A">
           <van-dropdown-item
             options="{{colorOptions}}"
             value="{{filterColor}}"
             bind:change="onFilterColor"
+            popup-style="left: 32rpx; right: 32rpx; width: auto; margin-top: 10rpx; border-radius: 28rpx; max-height: 60vh; overflow-y: auto; box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.16);"
           />
           <van-dropdown-item
             options="{{genderOptions}}"
             value="{{filterGender}}"
             bind:change="onFilterGender"
+            popup-style="left: 32rpx; right: 32rpx; width: auto; margin-top: 10rpx; border-radius: 28rpx; max-height: 60vh; overflow-y: auto; box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.16);"
           />
           <van-dropdown-item
             options="{{ageOptions}}"
             value="{{filterAge}}"
             bind:change="onFilterAge"
+            popup-style="left: 32rpx; right: 32rpx; width: auto; margin-top: 10rpx; border-radius: 28rpx; max-height: 60vh; overflow-y: auto; box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.16);"
           />
         </van-dropdown-menu>
       </view>
-      <text class="sort-btn {{sortByRating ? 'sort-active' : ''}}" bind:tap="onToggleSort">亲人{{sortByRating ? (sortOrder === 'desc' ? '↓' : '↑') : ''}}</text>
+      <view class="sort-btn {{sortByRating ? 'sort-active' : ''}}" bind:tap="onToggleSort">
+        <text>亲人</text>
+        <view class="sort-arrow">
+          <van-icon
+            name="{{sortByRating ? (sortOrder === 'desc' ? 'descending' : 'ascending') : 'sort'}}"
+            size="13px"
+            color="{{sortByRating ? '#6B5A7A' : '#9B93A1'}}"
+          />
+        </view>
+      </view>
     </view>
   </view>
 
-  <!-- 占位，防止被 fixed 头部遮挡 -->
-  <view class="list-spacer" />
-
   <!-- ==================== 加载中 ==================== -->
-  <view wx:if="{{loading && cats.length === 0}}" class="loading-wrapper">
-    <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
-    <text class="loading-text">加载中...</text>
+  <view wx:if="{{loading && cats.length === 0}}" class="state-block">
+    <van-loading type="spinner" size="44rpx" color="#9A88AB" />
+    <text class="state-block__text">正在整理档案…</text>
   </view>
 
   <!-- ==================== 错误 ==================== -->
@@ -57,24 +76,28 @@
 
   <!-- ==================== 空状态 ==================== -->
   <view wx:elif="{{cats.length === 0}}" class="empty-state">
-    <text class="empty-icon">😿</text>
+    <image class="empty-img" src="/images/icons/soft/archive.png" mode="aspectFit" />
     <text class="empty-text">还没有猫咪档案</text>
     <button wx:if="{{uploadOpen}}" class="add-btn" bind:tap="onTapUpload">去发现第一只猫</button>
   </view>
 
   <!-- ==================== 猫咪列表 ==================== -->
   <block wx:else>
-    <cat-card
-      wx:for="{{cats}}"
-      wx:key="_id"
-      cat="{{item}}"
-      showLocation="{{false}}"
-    />
+    <view class="cat-grid">
+      <view
+        class="cat-grid__item"
+        wx:for="{{cats}}"
+        wx:key="_id"
+      >
+        <cat-card cat="{{item}}" showLocation="{{false}}" />
+      </view>
+    </view>
 
     <!-- 加载更多 -->
     <view class="load-more">
-      <van-loading wx:if="{{loading}}" type="spinner" size="32rpx" color="#7EC8A8" />
-      <text wx:elif="{{!hasMore}}">—— 已经到底了 ——</text>
+      <van-loading wx:if="{{loading}}" type="spinner" size="30rpx" color="#9A88AB" />
+      <text wx:elif="{{!hasMore}}" class="load-more__end">已经到底啦</text>
+      <text wx:else class="load-more__more" bind:tap="loadCats">加载更多</text>
     </view>
   </block>
 

@@ -25,7 +25,7 @@
       </view>
 
       <view class="placeholder" wx:elif="{{status === 'idle'}}">
-        <text class="ph-icon">🎨</text>
+        <view class="ph-icon"><image class="ph-icon-img" src="/images/icons/soft/quick-ai.png" mode="aspectFit" /></view>
         <text class="ph-text">点下面的按钮，让猫探长画一张</text>
         <text class="ph-note">同一只猫 10 分钟内不会重复生成</text>
       </view>
@@ -40,7 +40,7 @@
       </view>
 
       <view class="placeholder" wx:elif="{{status === 'failed'}}">
-        <text class="ph-icon">😿</text>
+        <view class="ph-icon"><image class="ph-icon-img" src="/images/icons/soft/archive.png" mode="aspectFit" /></view>
         <text class="ph-text">这次没画成</text>
         <text class="ph-note">{{errMsg}}</text>
       </view>

@@ -5,8 +5,8 @@
 
   <!-- ==================== 加载中 ==================== -->
   <view wx:if="{{loading}}" class="loading-wrapper">
-    <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
-    <text class="loading-text">加载中...</text>
+    <van-loading type="spinner" size="44rpx" color="#9A88AB" />
+    <text class="loading-text">正在打开档案…</text>
   </view>
 
   <!-- ==================== 错误 ==================== -->
@@ -36,30 +36,31 @@
 
     <!-- 基本信息卡片 -->
     <view class="card info-card">
-      <view class="info-header flex-between">
-        <view class="flex-row">
-          <text class="cat-name">{{cat.cat_name || '未命名猫咪'}}</text>
-          <image class="gender-icon" wx:if="{{cat.gender === 'male'}}" src="/images/gender-male-color.svg" />
-          <image class="gender-icon" wx:if="{{cat.gender === 'female'}}" src="/images/gender-female-color.svg" />
-        </view>
-        <view class="flex-row" style="gap: 8rpx;">
-          <van-tag wx:if="{{cat.adopted}}" type="warning" color="#E8A87C">已领养</van-tag>
-          <van-tag wx:if="{{cat.passedAway}}" type="default" color="#9B9B9B">去喵星</van-tag>
-          <van-tag wx:if="{{cat.missing}}" type="default" color="#9B9B9B">失踪</van-tag>
-          <van-tag type="primary" color="#7EC8A8">{{cat.color}}</van-tag>
-        </view>
+      <view class="info-title-row">
+        <text class="cat-name">{{cat.cat_name || '未命名猫咪'}}</text>
+        <image class="gender-icon" wx:if="{{cat.gender === 'male'}}" src="/images/gender-male-color.svg" mode="aspectFit" />
+        <image class="gender-icon" wx:if="{{cat.gender === 'female'}}" src="/images/gender-female-color.svg" mode="aspectFit" />
       </view>
 
-      <view class="info-row flex-row">
-        <image class="info-icon-img" src="/images/icons/calendar@4x.png" mode="heightFix" />
-        <text class="info-text">{{cat.ageLabel || 'UnKnown Error'}}</text>
+      <view class="info-pills">
+        <text class="info-pill adopted" wx:if="{{cat.adopted}}">已领养</text>
+        <text class="info-pill muted" wx:if="{{cat.passedAway}}">去喵星</text>
+        <text class="info-pill muted" wx:if="{{cat.missing}}">失踪</text>
+        <text class="info-pill color">{{cat.color || '未知毛色'}}</text>
+      </view>
+
+      <view class="info-row">
+        <image class="info-icon-img" src="/images/icons/soft/calendar.png" mode="aspectFit" />
+        <text class="info-text">{{cat.ageLabel || '年龄未知'}}</text>
       </view>
     </view>
 
     <!-- 猫猫人格对话入口 -->
     <view class="card talk-card" wx:if="{{aiOpen}}" bind:tap="onTalkToCat">
       <view class="talk-left">
-        <text class="talk-avatar">🐾</text>
+        <view class="talk-icon tone-sage">
+          <van-icon name="chat-o" size="18px" color="#6E8175" />
+        </view>
         <view class="talk-texts">
           <text class="talk-title">跟{{cat.cat_name || '它'}}聊两句</text>
           <text class="talk-sub">它的语气来自档案和大家的便利贴</text>
@@ -71,7 +72,9 @@
     <!-- 领养海报入口 -->
     <view class="card talk-card" wx:if="{{aiOpen}}" bind:tap="onMakePoster">
       <view class="talk-left">
-        <text class="talk-avatar">🎨</text>
+        <view class="talk-icon tone-butter">
+          <image class="talk-icon-img" src="/images/icons/soft/star-fill.png" mode="aspectFit" />
+        </view>
         <view class="talk-texts">
           <text class="talk-title">生成领养海报</text>
           <text class="talk-sub">AI 手绘插画，可直接保存转发</text>
@@ -100,7 +103,7 @@
         <view wx:for="{{[1,2,3,4,5]}}" wx:key="*this"
           class="star-item {{rateLoading ? 'star-disabled' : ''}}"
           data-rating="{{item}}" bind:tap="onTapStar">
-          <image class="star-icon-img" src="/images/icons/{{myRating === 0 ? 'star' : (myRating >= item ? 'star.yellow.fill' : 'star.yellow')}}@4x.png" mode="heightFix" />
+          <image class="star-icon-img" src="/images/icons/soft/{{myRating >= item ? 'star-active' : 'star-idle'}}.png" mode="aspectFit" />
         </view>
       </view>
     </view>
@@ -114,7 +117,7 @@
           data-field="sterilized"
           bind:tap="onToggleHealth"
         >
-          <image class="health-icon-img" src="/images/icons/{{cat.health.sterilized ? 'figure.child.and.lock.fill' : 'figure.child.and.lock.open'}}@4x.png" mode="heightFix" />
+          <image class="health-icon-img" src="/images/icons/soft/{{cat.health.sterilized ? 'lock-fill' : 'lock-open'}}.png" mode="aspectFit" />
           <text class="health-label">{{cat.health.sterilized ? '已绝育' : '未绝育'}}</text>
         </view>
         <view
@@ -122,7 +125,7 @@
           data-field="vaccinated"
           bind:tap="onToggleHealth"
         >
-          <image class="health-icon-img" src="/images/icons/{{cat.health.vaccinated ? 'shield.lefthalf.filled.badge.checkmark' : 'shield'}}@4x.png" mode="heightFix" />
+          <image class="health-icon-img" src="/images/icons/soft/shield.png" mode="aspectFit" />
           <text class="health-label">{{cat.health.vaccinated ? '已打疫苗' : '未打疫苗'}}</text>
         </view>
       </view>

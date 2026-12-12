@@ -9,6 +9,7 @@ const config = require('../../../config/index');
 Page({
   data: {
     cats: [] as ICat[],
+    total: 0,
     loading: false,
     hasMore: true,
     error: '',
@@ -87,6 +88,7 @@ Page({
       const { cats, total } = res.data;
       this.setData({
         cats: reset ? cats : [...this.data.cats, ...cats],
+        total,
         page: page + 1,
         hasMore: (reset ? cats : [...this.data.cats, ...cats]).length < total,
         loading: false,
@@ -101,25 +103,25 @@ Page({
 
   /** 搜索 */
   onSearch(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ searchKeyword: e.detail || '' });
+    this.setData({ searchKeyword: (e.detail as unknown as string) || '' });
     this.loadCats(true);
   },
 
   /** 筛选毛色 */
   onFilterColor(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ filterColor: e.detail || '' });
+    this.setData({ filterColor: (e.detail as unknown as string) || '' });
     this.loadCats(true);
   },
 
   /** 筛选性别 */
   onFilterGender(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ filterGender: e.detail || '' });
+    this.setData({ filterGender: (e.detail as unknown as string) || '' });
     this.loadCats(true);
   },
 
   /** 筛选年龄 */
   onFilterAge(e: WechatMiniprogram.CustomEvent) {
-    this.setData({ filterAge: e.detail || '' });
+    this.setData({ filterAge: (e.detail as unknown as string) || '' });
     this.loadCats(true);
   },
 

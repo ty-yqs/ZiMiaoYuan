@@ -19,7 +19,11 @@
 
 /* ========== 管理员卡片 ========== */
 .admin-card {
-  margin: var(--spacing-sm) var(--spacing-md);
+  margin: 20rpx var(--page-x) 0;
+  padding: 28rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
@@ -83,7 +87,7 @@
 
 /* ========== 审核卡片（完整信息） ========== */
 .review-card {
-  padding: var(--spacing-sm);
+  padding: 24rpx;
 }
 
 /* 照片轮播 */
@@ -311,9 +315,9 @@
 }
 
 .reject-panel {
-  width: 600rpx;
-  background: #fff;
-  border-radius: 16rpx;
+  width: 620rpx;
+  background: var(--color-bg-card);
+  border-radius: 48rpx;
   overflow: hidden;
 }
 
@@ -367,16 +371,16 @@
   height: 72rpx;
   line-height: 72rpx;
   font-size: var(--font-sm);
-  color: #fff;
-  background: #e74c3c;
+  color: #FAF7FA;
+  background: #B06B72;
   border-radius: 36rpx;
   border: none;
   padding: 0;
 }
 
 .reject-confirm-btn[disabled] {
-  background: #ddd;
-  color: #999;
+  background: #EDE8EF;
+  color: #9B93A1;
 }
 
 /* ==================== AI 用量面板 ==================== */
@@ -395,28 +399,28 @@
   flex-direction: column;
   align-items: center;
   padding: 28rpx 12rpx;
-  background: #FFFFFF;
-  border-radius: 16rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+  background: var(--color-bg-card);
+  border-radius: 32rpx;
+  box-shadow: var(--shadow-xs);
 }
 
 .ai-num {
   font-size: 36rpx;
   font-weight: 600;
-  color: #5C9E82;
+  color: #6B5A7A;
 }
 
 .ai-label {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #999999;
+  color: #9B93A1;
 }
 
 .ai-section-title {
   margin: 32rpx 0 16rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3D3D3D;
+  color: #3B373F;
 }
 
 .ai-day-row {
@@ -429,21 +433,21 @@
 .ai-day-label {
   width: 170rpx;
   font-size: 22rpx;
-  color: #888888;
+  color: #6F6775;
   flex-shrink: 0;
 }
 
 .ai-day-bar-track {
   flex: 1;
   height: 14rpx;
-  background: #F2F2EE;
+  background: #EDE8EF;
   border-radius: 999rpx;
   overflow: hidden;
 }
 
 .ai-day-bar {
   height: 100%;
-  background: linear-gradient(90deg, #A8DCC2, #7EC8A8);
+  background: linear-gradient(90deg, #C7B9D4, #9A88AB);
   border-radius: 999rpx;
 }
 
@@ -451,7 +455,7 @@
   width: 190rpx;
   text-align: right;
   font-size: 20rpx;
-  color: #AAAAAA;
+  color: #9B93A1;
   flex-shrink: 0;
 }
 
@@ -460,17 +464,17 @@
   justify-content: space-between;
   padding: 14rpx 20rpx;
   margin-bottom: 10rpx;
-  background: #FFFFFF;
+  background: #FAF7FA;
   border-radius: 12rpx;
   font-size: 24rpx;
 }
 
 .ai-scene-name {
-  color: #3D3D3D;
+  color: #3B373F;
 }
 
 .ai-scene-meta {
-  color: #999999;
+  color: #9B93A1;
   font-size: 22rpx;
 }
 
@@ -478,7 +482,7 @@
   padding: 24rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #BBBBBB;
+  color: #B9B2BE;
 }
 
 .ai-error {
@@ -488,14 +492,14 @@
   gap: 16rpx;
   padding: 60rpx 0;
   font-size: 26rpx;
-  color: #999999;
+  color: #9B93A1;
 }
 
 .ai-refresh {
   padding: 12rpx 32rpx;
   border-radius: 999rpx;
-  background: #EEF7F2;
-  color: #5C9E82;
+  background: #E7DFEE;
+  color: #6B5A7A;
   font-size: 24rpx;
 }
 
@@ -508,7 +512,7 @@
   display: block;
   margin-top: 20rpx;
   font-size: 20rpx;
-  color: #C7C7C7;
+  color: #B9B2BE;
   line-height: 1.6;
 }
 
@@ -516,7 +520,7 @@
 .ai-health {
   margin-top: 12rpx;
   padding: 20rpx 24rpx;
-  background: #FFFDF8;
+  background: #FBFAF7;
   border-radius: 20rpx;
 }
 
@@ -526,15 +530,15 @@
   padding: 12rpx 0 16rpx;
 }
 
-.ai-health-summary.ok { color: #4A8F6E; }
-.ai-health-summary.warn { color: #C97B2E; }
+.ai-health-summary.ok { color: #6E8F7B; }
+.ai-health-summary.warn { color: #A9855B; }
 
 .ai-health-row {
   display: flex;
   align-items: flex-start;
   gap: 12rpx;
   padding: 10rpx 0;
-  border-top: 1rpx solid #F1E9DC;
+  border-top: 1rpx solid rgba(90,78,98,0.10);
 }
 
 .ai-health-mark {
@@ -542,18 +546,18 @@
   line-height: 1.6;
 }
 
-.ai-health-mark.ok { color: #4A8F6E; }
-.ai-health-mark.bad { color: #C0504D; }
+.ai-health-mark.ok { color: #6E8F7B; }
+.ai-health-mark.bad { color: #B06B72; }
 
 .ai-health-name {
   flex: 0 0 210rpx;
   font-size: 24rpx;
-  color: #2E2A26;
+  color: #3B373F;
 }
 
 .ai-health-detail {
   flex: 1;
   font-size: 22rpx;
-  color: #8A8276;
+  color: #6F6775;
   line-height: 1.5;
 }

@@ -1,7 +1,8 @@
 {
-  "navigationBarTitleText": "数据统计",
+  "navigationBarTitleText": "",
   "usingComponents": {
     "van-loading": "@vant/weapp/loading/index",
-    "van-empty": "@vant/weapp/empty/index"
+    "van-empty": "@vant/weapp/empty/index",
+    "van-circle": "@vant/weapp/circle/index"
   }
 }

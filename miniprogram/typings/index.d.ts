@@ -97,7 +97,7 @@ interface ICloudResult<T = any> {
 interface IAppOption {
   globalData: {
     env: string;              // 云环境ID
-    userInfo?: IUser;
+    userInfo?: IUser | null;
     isAdmin: boolean;
     needRefreshDetail?: boolean; // 是否需要刷新详情页
     skipProfileCheck?: boolean;  // 登录页“暂不设置”后跳过本次个人中心校验

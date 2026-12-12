@@ -1,138 +1,246 @@
 /**
- * 紫喵园 - 主题样式
+ * 紫喵园 · 主题变量（藕荷 Lilac Haze）
  *
- * 风格：温暖、治愈、校园、猫咪
- * 配色：薄荷绿 + 米黄 + 暖橙
+ * 基底：浅米白 + 雾紫灰
+ * 语汇：超大圆角、低饱和莫兰迪、柔光微凸起、浅内凹
+ * 原则：卡片与底色只差一个明度，不靠描边和重阴影分层
  */
 
-/* ========== CSS 变量 ========== */
 page {
-  /* 主色调 — 温暖薄荷绿 */
-  --color-primary: #7EC8A8;
-  --color-primary-light: #A8DCC8;
-  --color-primary-dark: #5AA882;
+  /* ========== 主色 · 雾紫 ========== */
+  --color-primary: #9A88AB;
+  --color-primary-light: #C7B9D4;
+  --color-primary-dark: #6B5A7A;
+  --color-primary-soft: #E7DFEE;
 
-  /* 背景色 — 米黄色系 */
-  --color-bg: #FFF8EC;
-  --color-bg-card: #FFFFFF;
-  --color-bg-warm: #FFF3E0;
+  /* ========== 辅助色 · 低饱和 ========== */
+  --color-accent: #A87D87;
+  --color-accent-light: #D9BFC4;
+  --color-accent-soft: #EFDFE3;
 
-  /* 强调色 — 暖橙 */
-  --color-accent: #F2A65A;
-  --color-accent-light: #F7C68A;
+  --color-sage: #6E8175;
+  --color-sage-soft: #E4EAE5;
+  --color-blue: #6E7F94;
+  --color-blue-soft: #E3E8EF;
+  --color-butter: #9C8361;
+  --color-butter-soft: #F0E7D8;
+  --color-blush: #A27680;
+  --color-blush-soft: #EFDFE2;
 
-  /* 文字颜色 */
-  --color-text-primary: #333333;
-  --color-text-secondary: #666666;
-  --color-text-hint: #999999;
+  --color-success: #6E8F7B;
+  --color-success-soft: #E4EEE7;
+  --color-warning: #A9855B;
+  --color-warning-soft: #F2E7D6;
+  --color-danger: #B06B72;
+  --color-danger-soft: #F3E0E2;
 
-  /* 边框与阴影 */
-  --color-border: #F0EDE4;
-  --shadow-card: 0 2rpx 16rpx rgba(0, 0, 0, 0.06);
-  --shadow-card-hover: 0 4rpx 24rpx rgba(0, 0, 0, 0.10);
+  /* ========== 底色 / 表面 ========== */
+  --color-bg: #F4F1F4;
+  --color-bg-card: #FAF7FA;
+  --color-bg-warm: #EDE8EF;
+  --color-bg-sunken: #EFEBF1;
 
-  /* 圆角 */
-  --radius-sm: 8rpx;
-  --radius-md: 16rpx;
-  --radius-lg: 24rpx;
-  --radius-round: 50%;
+  /* ========== 文字 ========== */
+  --color-text-primary: #3B373F;
+  --color-text-secondary: #6F6775;
+  --color-text-hint: #9B93A1;
+  --color-text-inverse: #FCFAFD;
 
-  /* 间距 */
+  /* ========== 描边 / 分隔 ========== */
+  --color-border: #E7E1E9;
+  --color-border-light: #EFEAF1;
+  --color-hairline: rgba(90, 78, 98, 0.10);
+
+  /* ========== 柔光 / 内凹 ========== */
+  --shadow-card:
+    0 14rpx 36rpx rgba(94, 82, 104, 0.10),
+    -8rpx -8rpx 22rpx rgba(255, 255, 255, 0.78),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.92);
+  --shadow-card-hover:
+    0 20rpx 46rpx rgba(94, 82, 104, 0.14),
+    -10rpx -10rpx 28rpx rgba(255, 255, 255, 0.88),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.95);
+  --shadow-sm:
+    0 8rpx 20rpx rgba(94, 82, 104, 0.08),
+    -6rpx -6rpx 16rpx rgba(255, 255, 255, 0.72),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.9);
+  --shadow-xs:
+    0 4rpx 12rpx rgba(94, 82, 104, 0.06),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.85);
+  --shadow-inset:
+    inset 4rpx 4rpx 10rpx rgba(104, 92, 112, 0.12),
+    inset -4rpx -4rpx 10rpx rgba(255, 255, 255, 0.92);
+  --shadow-inset-soft:
+    inset 2rpx 2rpx 6rpx rgba(104, 92, 112, 0.08),
+    inset -2rpx -2rpx 6rpx rgba(255, 255, 255, 0.85);
+  --shadow-float:
+    0 18rpx 40rpx rgba(94, 82, 104, 0.16),
+    0 4rpx 10rpx rgba(94, 82, 104, 0.05),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.6);
+
+  /* ========== 圆角 ========== */
+  --radius-sm: 20rpx;
+  --radius-md: 40rpx;
+  --radius-lg: 56rpx;
+  --radius-xl: 72rpx;
+  --radius-card: 48rpx;
+  --radius-hero: 72rpx;
+  --radius-chip: 999rpx;
+  --radius-round: 999rpx;
+
+  /* ========== 间距 ========== */
   --spacing-xs: 8rpx;
   --spacing-sm: 16rpx;
-  --spacing-md: 24rpx;
-  --spacing-lg: 32rpx;
-  --spacing-xl: 48rpx;
+  --spacing-md: 28rpx;
+  --spacing-lg: 40rpx;
+  --spacing-xl: 56rpx;
+  --page-x: 32rpx;
 
-  /* 字体大小 */
+  /* ========== 字体 ========== */
   --font-xs: 22rpx;
-  --font-sm: 26rpx;
+  --font-sm: 24rpx;
   --font-md: 28rpx;
   --font-lg: 32rpx;
-  --font-xl: 36rpx;
-  --font-xxl: 44rpx;
+  --font-xl: 40rpx;
+  --font-xxl: 52rpx;
+  --font-display: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  --font-num: "DIN Alternate", "Helvetica Neue", "PingFang SC", sans-serif;
 
-  /* 安全区域 */
+  /* ========== 布局 ========== */
   --safe-area-bottom: env(safe-area-inset-bottom, 0rpx);
+  --tab-bar-space: calc(150rpx + var(--safe-area-bottom));
 
-  /* 页面基础样式 */
   background-color: var(--color-bg);
   color: var(--color-text-primary);
   font-size: var(--font-md);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-body);
   line-height: 1.6;
   box-sizing: border-box;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ========== Vant Weapp 全局变量收口 ========== */
+page {
+  --cell-background-color: transparent;
+  --cell-text-color: var(--color-text-primary);
+  --cell-label-color: var(--color-text-hint);
+  --cell-value-color: var(--color-text-secondary);
+  --cell-active-color: var(--color-bg-warm);
+  --cell-font-size: 28rpx;
+  --cell-line-height: 44rpx;
+  --cell-vertical-padding: 26rpx;
+  --cell-horizontal-padding: 0rpx;
+  --cell-border-color: var(--color-hairline);
+
+  --cell-group-title-color: var(--color-text-hint);
+  --cell-group-title-font-size: 24rpx;
+  --cell-group-title-padding: 28rpx 4rpx 14rpx;
+
+  --search-background-color: transparent;
+  --search-left-icon-color: var(--color-text-hint);
+  --search-padding: 0;
+  --search-input-height: 40rpx;
+
+  --dropdown-menu-background-color: var(--color-bg-card);
+  --dropdown-menu-box-shadow: 0 20rpx 40rpx rgba(94, 82, 104, 0.14);
+  --dropdown-menu-title-text-color: var(--color-text-secondary);
+  --dropdown-menu-title-active-text-color: var(--color-primary-dark);
+  --dropdown-menu-option-active-color: var(--color-primary-dark);
+  --dropdown-menu-title-font-size: 26rpx;
+
+  --tabs-nav-background-color: transparent;
+  --tabs-bottom-bar-color: var(--color-primary);
+  --tabs-bottom-bar-height: 4rpx;
+  --tab-active-text-color: var(--color-primary-dark);
+  --tab-text-color: var(--color-text-secondary);
+  --tab-font-size: 27rpx;
+
+  --button-primary-background-color: var(--color-primary);
+  --button-primary-border-color: var(--color-primary);
+  --button-primary-color: #fff;
+  --button-default-background-color: var(--color-bg-card);
+  --button-default-border-color: transparent;
+  --button-default-color: var(--color-text-primary);
+  --button-danger-background-color: var(--color-danger);
+  --button-warning-background-color: var(--color-warning);
+  --button-info-background-color: var(--color-blue);
+  --button-border-radius: 999rpx;
+  --button-border-width: 0;
+
+  --tag-primary-color: var(--color-primary-dark);
+  --tag-success-color: var(--color-success);
+  --tag-warning-color: var(--color-warning);
+  --tag-danger-color: var(--color-danger);
+  --tag-default-color: var(--color-text-secondary);
+  --tag-border-radius: 999rpx;
+  --tag-padding: 4rpx 16rpx;
+  --tag-font-size: 22rpx;
+
+  --dialog-background-color: var(--color-bg-card);
+  --dialog-border-radius: 40rpx;
+  --popup-background-color: var(--color-bg-card);
+  --overlay-background-color: rgba(48, 40, 54, 0.38);
+
+  --field-input-text-color: var(--color-text-primary);
+  --field-label-color: var(--color-text-secondary);
+  --field-placeholder-text-color: var(--color-text-hint);
+  --field-icon-container-color: var(--color-text-hint);
+  --field-text-area-min-height: 180rpx;
+
+  --loading-spinner-color: var(--color-primary);
+  --loading-text-color: var(--color-text-hint);
+  --empty-description-color: var(--color-text-hint);
+
+  --toast-background-color: rgba(59, 55, 63, 0.9);
+  --toast-border-radius: 24rpx;
+
+  --nav-bar-background-color: var(--color-bg);
+  --nav-bar-title-text-color: var(--color-text-primary);
+  --nav-bar-icon-color: var(--color-text-primary);
+
+  --progress-background-color: var(--color-bg-warm);
+  --progress-color: var(--color-primary);
+  --switch-on-background-color: var(--color-primary);
+  --stepper-background-color: var(--color-bg-warm);
+  --checkbox-checked-icon-color: var(--color-primary);
+  --radio-checked-icon-color: var(--color-primary);
+
+  --uploader-upload-background-color: var(--color-bg-warm);
+  --uploader-upload-active-color: var(--color-primary-soft);
+  --uploader-icon-color: var(--color-text-hint);
+  --uploader-delete-background-color: rgba(59, 55, 63, 0.62);
 }
 
 /* ========== 通用工具类 ========== */
-
-/* 卡片容器 */
 .card {
   background: var(--color-bg-card);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   padding: var(--spacing-md);
-  margin: var(--spacing-sm) var(--spacing-md);
+  margin: var(--spacing-sm) var(--page-x);
 }
 
-/* 页面容器 */
 .page-container {
   min-height: 100vh;
-  padding-bottom: calc(var(--spacing-lg) + var(--safe-area-bottom));
+  padding-bottom: var(--tab-bar-space);
   box-sizing: border-box;
-  overflow-x: hidden;
 }
 
-/* 分割线 */
 .divider {
   height: 1rpx;
-  background: var(--color-border);
+  background: var(--color-hairline);
   margin: var(--spacing-sm) 0;
 }
 
-/* 文字省略 */
 .text-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 行 clamp */
-.text-clamp-2 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-/* 标签基础样式 */
-.tag {
-  display: inline-block;
-  padding: 4rpx 16rpx;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-xs);
-  line-height: 1.5;
-}
-
-.tag-primary {
-  background: rgba(126, 200, 168, 0.15);
-  color: var(--color-primary-dark);
-}
-
-.tag-accent {
-  background: rgba(242, 166, 90, 0.15);
-  color: var(--color-accent);
-}
-
-.tag-outline {
-  border: 1rpx solid var(--color-border);
-  color: var(--color-text-secondary);
-  background: transparent;
-}
-
-/* Flex 布局 */
 .flex-row {
   display: flex;
   flex-direction: row;
@@ -159,28 +267,28 @@ page {
 
 .flex-1 {
   flex: 1;
+  min-width: 0;
 }
 
-/* 安全区适配 */
-.safe-bottom {
-  padding-bottom: var(--safe-area-bottom);
+/* ========== 页面标题 ========== */
+.page-title {
+  font-family: var(--font-display);
+  font-size: 44rpx;
+  font-weight: 500;
+  letter-spacing: 2rpx;
+  color: var(--color-text-primary);
+  padding: var(--spacing-md) var(--page-x) var(--spacing-sm);
 }
 
-/* ========== 空状态 ========== */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 100rpx 0;
-}
-
-.empty-state .empty-icon {
-  font-size: 100rpx;
-  margin-bottom: var(--spacing-md);
-}
-
-.empty-state .empty-text {
-  color: var(--color-text-hint);
+.page-subtitle {
   font-size: var(--font-sm);
+  color: var(--color-text-hint);
+  padding: 0 var(--page-x);
+}
+
+.eyebrow {
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 2rpx;
+  color: var(--color-text-hint);
 }

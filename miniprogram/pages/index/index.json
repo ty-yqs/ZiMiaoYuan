@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "紫喵园",
+  "navigationBarTitleText": "",
   "usingComponents": {
     "cat-card": "/components/cat-card/cat-card",
     "van-search": "@vant/weapp/search/index",

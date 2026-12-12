@@ -2,7 +2,7 @@
 
 .page {
   min-height: 100vh;
-  background: #FFF8EC;
+  background: var(--color-bg);
   padding: 24rpx;
   box-sizing: border-box;
   padding-bottom: 60rpx;
@@ -18,7 +18,7 @@
 
 .hint {
   font-size: 28rpx;
-  color: #8A8A8A;
+  color: var(--color-text-hint);
   text-align: center;
   line-height: 1.7;
   padding: 0 40rpx;
@@ -40,13 +40,13 @@
 .hero-title {
   font-size: 40rpx;
   font-weight: 600;
-  color: #2C2C2C;
+  color: var(--color-text-primary);
   margin-top: 16rpx;
 }
 
 .hero-sub {
   font-size: 26rpx;
-  color: #8A8A8A;
+  color: var(--color-text-hint);
   margin-top: 14rpx;
   text-align: center;
 }
@@ -54,7 +54,7 @@
 .tips {
   margin-top: 40rpx;
   padding: 24rpx 28rpx;
-  background: #FFFFFF;
+  background: var(--color-bg-card);
   border-radius: 20rpx;
   display: flex;
   flex-direction: column;
@@ -62,7 +62,7 @@
 
 .tip {
   font-size: 25rpx;
-  color: #7A7A7A;
+  color: var(--color-text-secondary);
   line-height: 1.9;
 }
 
@@ -71,7 +71,7 @@
   position: relative;
   border-radius: 20rpx;
   overflow: hidden;
-  background: #EFE7DA;
+  background: var(--color-bg-warm);
 }
 
 .stage {
@@ -94,12 +94,12 @@
 }
 
 .box-on {
-  border-color: #7EC8A8;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 4rpx rgba(126, 200, 168, 0.6);
 }
 
 .box-ok {
-  border-color: #7EC8A8;
+  border-color: var(--color-primary);
 }
 
 .box-idx {
@@ -110,8 +110,8 @@
   height: 40rpx;
   line-height: 40rpx;
   text-align: center;
-  background: #7EC8A8;
-  color: #FFFFFF;
+  background: var(--color-primary);
+  color: var(--color-bg-card);
   font-size: 24rpx;
   border-radius: 8rpx 8rpx 0 0;
   padding: 0 8rpx;
@@ -134,7 +134,7 @@
   width: 32rpx;
   height: 32rpx;
   border: 4rpx solid rgba(255, 255, 255, 0.35);
-  border-top-color: #FFFFFF;
+  border-top-color: var(--color-bg-card);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -144,12 +144,12 @@
 }
 
 .loading-text {
-  color: #FFFFFF;
+  color: var(--color-bg-card);
   font-size: 26rpx;
 }
 
 .banner {
-  background: #FFF3D9;
+  background: var(--color-butter-soft);
   color: #8A5A00;
   font-size: 26rpx;
   padding: 20rpx 24rpx;
@@ -166,7 +166,7 @@
   text-align: center;
 }
 
-.verdict-match { color: #2C8A60; }
+.verdict-match { color: var(--color-success); }
 .verdict-unknown { color: #B4762A; }
 
 /* ===== 结果卡片 ===== */
@@ -180,14 +180,14 @@
 .card {
   display: flex;
   align-items: center;
-  background: #FFFFFF;
+  background: var(--color-bg-card);
   border-radius: 20rpx;
   padding: 22rpx;
-  border: 2rpx solid #F0E8DB;
+  border: 2rpx solid var(--color-bg-warm);
 }
 
 .card-first {
-  border-color: #7EC8A8;
+  border-color: var(--color-primary);
   box-shadow: 0 6rpx 18rpx rgba(126, 200, 168, 0.18);
 }
 
@@ -195,7 +195,7 @@
   width: 104rpx;
   height: 104rpx;
   border-radius: 16rpx;
-  background: #F3F3F3;
+  background: var(--color-bg-warm);
   flex-shrink: 0;
 }
 
@@ -214,7 +214,7 @@
 .cat-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #2C2C2C;
+  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -228,31 +228,31 @@
   margin-left: 12rpx;
 }
 
-.badge-high { background: #E3F5EB; color: #2C8A60; }
-.badge-mid { background: #F3F3F3; color: #7A7A7A; }
+.badge-high { background: var(--color-primary-soft); color: var(--color-success); }
+.badge-mid { background: var(--color-bg-warm); color: var(--color-text-secondary); }
 
 .cat-sub {
   display: block;
   font-size: 23rpx;
-  color: #8A8A8A;
+  color: var(--color-text-hint);
   margin-top: 8rpx;
 }
 
 .special {
-  color: #D9534F;
+  color: var(--color-danger);
 }
 
 .score-bar {
   margin-top: 12rpx;
   height: 8rpx;
-  background: #F0F0F0;
+  background: var(--color-bg-warm);
   border-radius: 999rpx;
   overflow: hidden;
 }
 
 .score-fill {
   height: 100%;
-  background: #7EC8A8;
+  background: var(--color-primary);
   border-radius: 999rpx;
 }
 
@@ -278,24 +278,24 @@
 }
 
 .btn-primary {
-  background: #7EC8A8;
-  color: #FFFFFF;
+  background: var(--color-primary);
+  color: var(--color-bg-card);
 }
 
 .btn-primary[disabled] {
   background: #C9E5D7;
-  color: #FFFFFF;
+  color: var(--color-bg-card);
 }
 
 .btn-ghost {
-  background: #FFFFFF;
-  color: #2C8A60;
+  background: var(--color-bg-card);
+  color: var(--color-success);
   border: 2rpx solid #CFE3D9;
 }
 
 .btn-link {
   background: transparent;
-  color: #7A7A7A;
+  color: var(--color-text-secondary);
   font-size: 26rpx;
   line-height: 70rpx;
   height: 70rpx;
@@ -303,7 +303,7 @@
 
 .btn-plain {
   background: transparent;
-  color: #8A8A8A;
+  color: var(--color-text-hint);
   font-size: 26rpx;
   line-height: 70rpx;
   height: 70rpx;
@@ -311,7 +311,7 @@
 
 /* ===== 结果卡片：整块可点 ===== */
 .card-hover {
-  background: #F7FBF9;
+  background: var(--color-bg);
 }
 
 .card-go {
@@ -327,4 +327,23 @@
   font-size: 23rpx;
   color: #A8A8A8;
   margin: 18rpx 0 4rpx;
+}
+
+/* 柔光图标底座 */
+.hero-icon {
+  width: 180rpx;
+  height: 180rpx;
+  border-radius: 60rpx;
+  background: var(--color-primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+  line-height: 1;
+}
+
+.hero-icon-img {
+  width: 76rpx;
+  height: 76rpx;
+  opacity: 0.85;
 }

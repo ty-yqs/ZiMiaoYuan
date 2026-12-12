@@ -9,12 +9,33 @@
 import { apiGetCats, apiGetBanners, apiGetSettings } from '../../utils/api';
 import { ROUTES } from '../../utils/constants';
 import { getCachedImageUrls } from '../../utils/imageCache';
+import { SHARE_TITLE, resolveShareImage } from '../../utils/share';
+
+const app = getApp<IAppOption>();
 
 // 5 个 tab 页，跳转时需用 switchTab
 const TAB_ROUTES = [ROUTES.INDEX, ROUTES.FEED, ROUTES.CAT_LIST, ROUTES.PROFILE, ROUTES.STATS];
 
+// 快捷入口的视觉映射：只影响图标与配色，不影响入口是否出现
+const ENTRY_STYLE: Record<string, { iconSrc: string; tone: string }> = {
+  [ROUTES.STATS]: { iconSrc: '/images/icons/soft/quick-stats.png', tone: 'lilac' },
+  [ROUTES.AI_CHAT]: { iconSrc: '/images/icons/soft/quick-ai.png', tone: 'sage' },
+  [ROUTES.AI_IDENTIFY]: { iconSrc: '/images/icons/soft/quick-reid.png', tone: 'blue' },
+  [ROUTES.UPLOAD]: { iconSrc: '/images/icons/soft/quick-upload.png', tone: 'blush' },
+};
+
+function entry(label: string, url: string) {
+  return { label, url, ...(ENTRY_STYLE[url] || { iconSrc: ENTRY_STYLE[ROUTES.STATS].iconSrc, tone: 'lilac' }) };
+}
+
 Page({
   data: {
+    // 当前用户头像（已解析为本地路径；没有则显示默认头像）
+    userAvatar: '',
+
+    // 分享卡片图片（与「支持我们」页共用）
+    shareImage: '',
+
     // 轮播头图（已解析为本地/临时路径）
     banners: [] as { _id: string; src: string; link: string }[],
     // 头图加载中（显示占位，避免加载完成后内容下移）
@@ -26,25 +47,60 @@ Page({
     error: '',
     showPoster: true,
 
+    // 问候语按时间切换
+    greeting: '早安',
+
     // 快捷入口（发现猫咪入口受全局开关控制，加载设置后动态插入）
     // AI 总开关关闭时，猫探长入口整块消失（默认先不显示，等设置回来再决定）
     aiOpen: false,
-    quickEntries: [
-      { icon: '📊', label: '数据统计', url: ROUTES.STATS },
-    ],
+    quickEntries: [entry('数据统计', ROUTES.STATS)],
   },
 
   onLoad() {
     wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage'] });
+    this.updateGreeting();
     this.loadFeaturedCats();
     this.loadBanners();
     this.loadSettings();
+    this.loadUserAvatar();
+    this.loadShareImage();
+  },
+
+  /** 解析分享卡片图片 */
+  async loadShareImage() {
+    const src = await resolveShareImage();
+    if (src) this.setData({ shareImage: src });
+  },
+
+  /** 按当前时间切换问候语 */
+  updateGreeting() {
+    const hour = new Date().getHours();
+    let greeting = '晚上好';
+    if (hour >= 5 && hour < 11) greeting = '早安';
+    else if (hour >= 11 && hour < 13) greeting = '午安';
+    else if (hour >= 13 && hour < 18) greeting = '午后好';
+    this.setData({ greeting });
   },
 
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 0 });
     }
+    this.loadUserAvatar();
+  },
+
+  /** 首页右上角显示用户头像；没有头像就用默认头像 */
+  loadUserAvatar() {
+    const cached = wx.getStorageSync('userInfo') as IUser | undefined;
+    const user = app.globalData.userInfo || cached;
+    const avatar = (user && user.avatar) || '';
+    // 微信 image 组件可直接加载 cloud:// 文件 ID；加载失败时由 onAvatarError 回退默认头像
+    this.setData({ userAvatar: avatar });
+  },
+
+  /** 头像加载失败时回退到默认头像 */
+  onAvatarError() {
+    this.setData({ userAvatar: '' });
   },
 
   /** 加载推荐猫咪（随机推荐2只，仅首次进入时加载） */
@@ -82,16 +138,16 @@ Page({
     const res = await apiGetSettings({ fresh: true });
     if (res.code === 0 && res.data) {
       const aiOpen = res.data.aiOpen !== false;
-      const base = [{ icon: '📊', label: '数据统计', url: ROUTES.STATS }];
-      let quickEntries = aiOpen ? [{ icon: '🐾', label: '猫探长', url: ROUTES.AI_CHAT }, ...base] : base;
+      const base = [entry('数据统计', ROUTES.STATS)];
+      let quickEntries = aiOpen ? [entry('猫探长', ROUTES.AI_CHAT), ...base] : base;
       // 拍照识猫：只有「开关打开 + 索引已就绪」才露出入口，
       // 否则点了也是「正在准备中」，不如先不显示
       const reidOpen = res.data.reidOpen === true && res.data.reidReady === true;
       if (reidOpen) {
-        quickEntries = [{ icon: '🔍', label: '拍照识猫', url: ROUTES.AI_IDENTIFY }, ...quickEntries];
+        quickEntries = [entry('拍照识猫', ROUTES.AI_IDENTIFY), ...quickEntries];
       }
       if (res.data.uploadOpen === true) {
-        quickEntries = [{ icon: '📸', label: '发现猫咪', url: ROUTES.UPLOAD }, ...quickEntries];
+        quickEntries = [entry('发现猫咪', ROUTES.UPLOAD), ...quickEntries];
       }
       this.setData({ aiOpen, quickEntries });
     }
@@ -122,6 +178,11 @@ Page({
   /** 查看全部猫咪 */
   onTapAllCats() {
     wx.switchTab({ url: ROUTES.CAT_LIST });
+  },
+
+  /** 头像入口：去个人中心 */
+  onTapProfile() {
+    wx.switchTab({ url: ROUTES.PROFILE });
   },
 
   /** 页面跳转：外部网页用 openOfficialAccountArticle 打开公众号文章，tab 页用 switchTab，其余 navigateTo */
@@ -178,6 +239,13 @@ Page({
   noop() {},
 
   onShareAppMessage() {
-    return { title: '紫喵园', path: '/pages/index/index' };
+    const share: any = {
+      title: SHARE_TITLE,
+      path: '/pages/index/index',
+    };
+    if (this.data.shareImage) {
+      share.imageUrl = this.data.shareImage;
+    }
+    return share;
   },
 });

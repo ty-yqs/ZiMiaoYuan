@@ -1,0 +1,48 @@
+<!--
+  支持我们
+  官方赞赏组件：<reward />（基础库 3.17.5+）
+-->
+<view class="page-container support-page">
+
+  <!-- ==================== 品牌 / 感谢 ==================== -->
+  <view class="support-hero">
+    <view class="support-hero__icon">
+      <image class="support-hero__img" src="/images/zimiaoyuan.jpg" mode="aspectFill" />
+    </view>
+    <text class="support-hero__title">谢谢你来过紫喵园</text>
+    <text class="support-hero__sub">如果这里让你多认识了一只猫咪</text>
+  </view>
+
+  <!-- ==================== 感激的话 ==================== -->
+  <view class="support-letter">
+    <text class="support-letter__text">紫喵园是一群喜欢猫咪的同学，用课余时间一点点做出来的。我们从一张张照片、一条条记录开始，把校园里的小猫记下来，也把遇见它们的时刻留下来。</text>
+    <text class="support-letter__text">如果你愿意请我们喝一杯咖啡，我们会把它用在服务器和云存储等小程序维护服务。</text>
+    <text class="support-letter__text">不赞赏也完全没关系。把紫喵园分享给喜欢猫的人，或者下次遇见猫咪时多停留一会儿，都是很好的支持。</text>
+  </view>
+
+  <!-- ==================== 官方赞赏组件 ==================== -->
+  <view class="support-reward">
+    <view class="support-reward__head">
+      <text class="support-reward__title">请我们喝杯咖啡</text>
+      <text class="support-reward__sub">赞赏将用于服务器和云存储等小程序维护服务</text>
+    </view>
+
+    <reward theme="transparent" width="{{100}}" />
+
+    <text class="support-reward__hint">赞赏由微信官方组件提供，点击按钮会跳转到赞赏页面。</text>
+    <text class="support-reward__compat">若按钮未显示，请升级微信至最新版本。</text>
+  </view>
+
+  <!-- ==================== 其他支持方式 ==================== -->
+  <view class="support-other">
+    <text class="support-other__title">不赞赏也没关系</text>
+    <text class="support-other__text">把紫喵园分享给喜欢猫的人，或者下次遇见猫咪时多停留一会儿，都是很好的支持。</text>
+    <button class="support-share" open-type="share">分享给朋友</button>
+  </view>
+
+  <!-- ==================== 底部 ==================== -->
+  <view class="support-footer">
+    <text class="support-footer__line">紫喵园 · 记录校园里的每一只小猫</text>
+  </view>
+
+</view>

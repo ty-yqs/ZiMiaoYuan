@@ -1,14 +1,31 @@
 /**
  * 紫喵园 - 全局样式
+ * 视觉方向：藕荷 Lilac Haze（浅米白 + 雾紫灰 + 柔光新拟态）
  */
 
-/* 导入主题变量 */
+/* 主题变量 + 柔光组件 */
 @import './styles/theme.wxss';
+@import './styles/soft-ui.wxss';
 
 /* ========== 全局重置 ========== */
 page {
   --nav-bar-height: 44px;
   --tab-bar-height: 50px;
+}
+
+view,
+text,
+image,
+scroll-view,
+swiper,
+button,
+input,
+textarea {
+  box-sizing: border-box;
+}
+
+image {
+  display: block;
 }
 
 /* 清除 button 默认样式 */
@@ -18,6 +35,7 @@ button {
   border: none;
   font-size: inherit;
   line-height: inherit;
+  border-radius: 0;
 }
 
 button::after {
@@ -30,22 +48,100 @@ button::after {
   align-items: center;
   justify-content: center;
   height: 44px;
-  background: #fff;
+  background: var(--color-bg);
+  font-family: var(--font-display);
   font-size: var(--font-lg);
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 2rpx;
   color: var(--color-text-primary);
 }
 
-/* ========== 页面标题 ========== */
-.page-title {
-  font-size: var(--font-xl);
-  font-weight: 700;
-  color: var(--color-text-primary);
-  padding: var(--spacing-md) var(--spacing-md) var(--spacing-sm);
+/* ========== 加载 / 错误（各页共用） ========== */
+.loading-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 200rpx;
+  gap: var(--spacing-md);
 }
 
-.page-subtitle {
+.loading-text {
   font-size: var(--font-sm);
+  letter-spacing: 1rpx;
   color: var(--color-text-hint);
-  padding: 0 var(--spacing-md);
+}
+
+.error-wrapper {
+  padding-top: 160rpx;
+  text-align: center;
+}
+
+.retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--spacing-md);
+  height: 64rpx;
+  padding: 0 40rpx;
+  color: var(--color-primary-dark);
+  font-size: var(--font-sm);
+  background: var(--color-bg-card);
+  border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ========== 空状态 ========== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 120rpx var(--page-x);
+  gap: 16rpx;
+}
+
+.empty-icon {
+  font-size: 64rpx;
+  opacity: 0.7;
+}
+
+.empty-text {
+  font-size: var(--font-sm);
+  letter-spacing: 1rpx;
+  color: var(--color-text-hint);
+  text-align: center;
+}
+
+/* ========== Vant 组件的外观修补 ========== */
+.van-cell {
+  border-radius: var(--radius-md);
+}
+
+.van-cell::after {
+  border-bottom-color: var(--color-hairline) !important;
+}
+
+.van-search__content {
+  border-radius: var(--radius-chip) !important;
+  background: var(--color-bg-card) !important;
+  box-shadow: var(--shadow-inset-soft) !important;
+}
+
+.van-dropdown-menu__bar {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.van-dropdown-item__content {
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  overflow: hidden;
+}
+
+.van-tab {
+  font-size: 27rpx !important;
+}
+
+.van-tab--active {
+  font-weight: 500 !important;
 }

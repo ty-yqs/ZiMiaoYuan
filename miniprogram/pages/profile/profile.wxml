@@ -1,97 +1,124 @@
 <!--
-  个人中心
+  个人中心 — 藕荷
 -->
-<view class="page-container">
+<view class="page-container profile-page">
 
-  <!-- ==================== 用户头部 ==================== -->
-  <view class="profile-header card">
-    <view class="user-info flex-row">
-      <!-- 头像 -->
-      <view class="avatar-wrapper" bind:tap="onEditProfile">
-        <image
-          class="user-avatar"
-          src="{{cachedAvatar || userInfo.avatar || '/images/avatar.png'}}"
-          mode="aspectFill"
-        />
+  <!-- ==================== 用户卡 ==================== -->
+  <view class="profile-hero" bind:tap="onEditProfile">
+    <view class="profile-hero__avatar">
+      <image
+        class="profile-hero__img"
+        src="{{cachedAvatar || userInfo.avatar || '/images/avatar.png'}}"
+        mode="aspectFill"
+      />
+    </view>
+    <view class="profile-hero__main">
+      <view class="profile-hero__name-row">
+        <text class="profile-hero__name text-ellipsis">{{userInfo.nickname || '猫友'}}</text>
+        <text class="role-pill" wx:if="{{isAdmin}}">管理员</text>
       </view>
-
-      <!-- 昵称和角色 -->
-      <view class="user-meta flex-1" bind:tap="onEditProfile">
-        <view class="flex-row">
-          <text class="user-name text-ellipsis">{{userInfo.nickname || '猫友'}}</text>
-          <van-tag
-            wx:if="{{isAdmin}}"
-            type="warning"
-            size="mini"
-            color="#F2A65A"
-          >管理员</van-tag>
-        </view>
-      </view>
+      <text class="profile-hero__sub">让爱不再流浪</text>
+    </view>
+    <view class="profile-hero__edit">
+      <van-icon name="edit" size="16px" color="#756584" />
     </view>
   </view>
 
   <!-- ==================== 贡献统计 ==================== -->
-  <view class="stats-row flex-row">
-    <view class="stat-item flex-column flex-center">
-      <text class="stat-number">{{stats.catCount}}</text>
+  <view class="stats-card">
+    <view class="stat-item">
+      <text class="stat-num">{{stats.catCount}}</text>
       <text class="stat-label">发现猫咪</text>
     </view>
     <view class="stat-divider" />
-    <view class="stat-item flex-column flex-center">
-      <text class="stat-number">{{stats.recordCount}}</text>
+    <view class="stat-item">
+      <text class="stat-num">{{stats.recordCount}}</text>
       <text class="stat-label">提交记录</text>
     </view>
   </view>
 
   <!-- ==================== 功能菜单 ==================== -->
-  <view class="menu-section">
-    <van-cell-group>
-      <van-cell
-        title="我的提交"
-        label="查看提交记录与审核状态"
-        is-link
-        bind:click="onMySubmissions"
-      />
-    </van-cell-group>
+  <view class="menu-card">
+    <view class="menu-row" bind:tap="onMySubmissions" hover-class="menu-row--hover">
+      <view class="menu-icon tone-lilac">
+        <van-icon name="records" size="19px" color="#6B5A7A" />
+      </view>
+      <view class="menu-main">
+        <text class="menu-title">我的提交</text>
+        <text class="menu-desc">查看提交记录与审核状态</text>
+      </view>
+      <van-icon name="arrow" size="15px" color="#A9A1AE" />
+    </view>
+  </view>
 
-    <!-- 管理员入口 -->
-    <van-cell-group wx:if="{{isAdmin}}" title="管理功能">
-      <van-cell
-        label="审核猫咪、管理数据"
-        is-link
-        bind:click="onGoAdmin"
-      >
-        <view slot="title" class="admin-title-row">
-          <text>管理后台</text>
-          <text wx:if="{{pendingCount > 0}}" class="pending-badge">{{pendingCount > 99 ? '99+' : pendingCount}}</text>
+  <!-- 管理员入口 -->
+  <block wx:if="{{isAdmin}}">
+    <view class="menu-label">管理</view>
+    <view class="menu-card">
+      <view class="menu-row" bind:tap="onGoAdmin" hover-class="menu-row--hover">
+        <view class="menu-icon tone-sage">
+          <van-icon name="shield-o" size="19px" color="#6E8175" />
         </view>
-      </van-cell>
-    </van-cell-group>
+        <view class="menu-main">
+          <view class="menu-title-row">
+            <text class="menu-title">管理后台</text>
+            <text wx:if="{{pendingCount > 0}}" class="pending-badge">{{pendingCount > 99 ? '99+' : pendingCount}}</text>
+          </view>
+          <text class="menu-desc">审核猫咪、管理数据</text>
+        </view>
+        <van-icon name="arrow" size="15px" color="#A9A1AE" />
+      </view>
+    </view>
+  </block>
 
-    <van-cell-group title="其他">
-      <van-cell
-        title="关于紫喵园"
-        label="查看小程序简介、开发团队及开源地址"
-        is-link
-        bind:click="onAbout"
-      />
-      <van-cell
-        title="清除图片缓存"
-        label="当前缓存 {{cacheSize}}，清除后图片将重新从云端加载"
-        is-link
-        bind:click="onClearCache"
-      />
-      <van-cell
-        title="{{showVersion}}"
-        value="校园猫谱"
-      />
-    </van-cell-group>
+  <!-- 支持 -->
+  <view class="menu-label">支持</view>
+  <view class="menu-card">
+    <view class="menu-row" bind:tap="onSupport" hover-class="menu-row--hover">
+      <view class="menu-icon tone-blush">
+        <van-icon name="like-o" size="19px" color="#A27680" />
+      </view>
+      <view class="menu-main">
+        <text class="menu-title">支持我们</text>
+        <text class="menu-desc">请我们喝杯咖啡，或把它分享给更多猫友</text>
+      </view>
+      <van-icon name="arrow" size="15px" color="#A9A1AE" />
+    </view>
+  </view>
+
+  <!-- 其他 -->
+  <view class="menu-label">其他</view>
+  <view class="menu-card">
+    <view class="menu-row" bind:tap="onAbout" hover-class="menu-row--hover">
+      <view class="menu-icon tone-butter">
+        <van-icon name="info-o" size="19px" color="#9C8361" />
+      </view>
+      <view class="menu-main">
+        <text class="menu-title">关于紫喵园</text>
+        <text class="menu-desc">简介、开发团队与开源地址</text>
+      </view>
+      <van-icon name="arrow" size="15px" color="#A9A1AE" />
+    </view>
+
+    <view class="menu-line" />
+
+    <view class="menu-row" bind:tap="onClearCache" hover-class="menu-row--hover">
+      <view class="menu-icon tone-blush">
+        <van-icon name="delete-o" size="19px" color="#A27680" />
+      </view>
+      <view class="menu-main">
+        <text class="menu-title">清除图片缓存</text>
+        <text class="menu-desc">清除后图片会重新从云端加载</text>
+      </view>
+      <text class="menu-value">{{cacheSize}}</text>
+    </view>
   </view>
 
   <!-- ==================== 底部品牌 ==================== -->
   <view class="brand-footer">
-    <text class="brand-text">紫喵园 · 记录校园里的每一只小猫\n</text>
-    <text class="brand-text">粤ICP备2025496586号-3X\n\n</text>
+    <text class="brand-line">紫喵园 · 记录校园里的每一只小猫</text>
+    <text class="brand-version">v{{showVersion}}</text>
+    <text class="brand-icp">粤ICP备2025496586号-3X</text>
   </view>
 
 </view>

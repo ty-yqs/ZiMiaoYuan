@@ -18,9 +18,10 @@ Page({
 
   onLoad(options: Record<string, string>) {
     wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage'] });
-    const { catId, type } = options;
+    const catId = options.catId;
+    const type: 'photo' | 'note' = options.type === 'note' ? 'note' : 'photo';
     if (catId) {
-      this.setData({ catId, type: type || 'photo' });
+      this.setData({ catId, type });
       const title = type === 'note' ? '便利贴' : '发现记录';
       wx.setNavigationBarTitle({ title });
       this.loadItems();

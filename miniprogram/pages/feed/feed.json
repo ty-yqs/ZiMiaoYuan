@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "动态",
+  "navigationBarTitleText": "",
   "enablePullDownRefresh": true,
   "backgroundTextStyle": "dark",
   "usingComponents": {

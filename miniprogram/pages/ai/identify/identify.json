@@ -1,7 +1,7 @@
 {
   "navigationBarTitleText": "拍照识猫",
-  "navigationBarBackgroundColor": "#FFFFFF",
+  "navigationBarBackgroundColor": "#F4F1F4",
   "navigationBarTextStyle": "black",
-  "backgroundColor": "#FFF8EC",
+  "backgroundColor": "#F4F1F4",
   "enablePullDownRefresh": false
 }

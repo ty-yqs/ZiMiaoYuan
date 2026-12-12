@@ -16,6 +16,7 @@ const ROUTES = {
   LOGIN: '/pages/login/login',
   CAT_EDIT: '/pages/cats/edit/edit',
   MY_SUBMISSIONS: '/pages/profile/submissions/submissions',
+  SUPPORT: '/pages/profile/support/support',
   ABOUT: '/pages/about/about',
   ARTICLE: '/pages/article/article',
   AI_CHAT: '/pages/ai/chat/chat',

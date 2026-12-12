@@ -5,7 +5,9 @@
 
   <!-- ==================== 无法提交 ==================== -->
   <view wx:if="{{submitDisabled}}" class="disabled-page">
-    <text class="disabled-icon">🚫</text>
+    <view class="disabled-icon">
+      <image class="disabled-icon-img" src="/images/icons/soft/lock-fill.png" mode="aspectFit" />
+    </view>
     <text class="disabled-title">无法提交</text>
     <text class="disabled-desc">{{submitDisabledTip}}</text>
   </view>
@@ -37,8 +39,13 @@
   <!-- ==================== 查重（拍照识猫 Re-ID，不依赖付费 AI） ==================== -->
   <view class="card ai-card" wx:if="{{!targetCatId && (aiDupChecking || aiDup)}}">
     <view class="ai-head">
-      <text class="ai-title">🔍 是不是已经建过档</text>
-      <text class="ai-sub">和全库档案比对照片里的猫，避免重复建卡</text>
+      <view class="ai-icon tone-blue">
+        <image class="ai-icon-img" src="/images/icons/soft/quick-reid.png" mode="aspectFit" />
+      </view>
+      <view class="ai-copy">
+        <text class="ai-title">是不是已经建过档</text>
+        <text class="ai-sub">和全库档案比对照片里的猫，避免重复建卡</text>
+      </view>
     </view>
 
     <view class="ai-dup-checking" wx:if="{{aiDupChecking}}">正在和全库档案比对…</view>
@@ -67,8 +74,13 @@
   <!-- ==================== 猫探长 AI 预填 ==================== -->
   <view class="card ai-card" wx:if="{{!targetCatId && aiOpen}}">
     <view class="ai-head">
-      <text class="ai-title">✨ 猫探长帮你填表</text>
-      <text class="ai-sub">拍一张猫照，自动识别毛色、性别、年龄与健康状态</text>
+      <view class="ai-icon tone-sage">
+        <image class="ai-icon-img" src="/images/icons/soft/quick-ai.png" mode="aspectFit" />
+      </view>
+      <view class="ai-copy">
+        <text class="ai-title">猫探长帮你填表</text>
+        <text class="ai-sub">拍一张猫照，自动识别毛色、性别、年龄与健康状态</text>
+      </view>
     </view>
 
     <view class="ai-btn {{aiLoading ? 'loading' : ''}}" bind:tap="onAiPrefill">
@@ -100,7 +112,7 @@
     <van-field
       value="{{cat_name}}"
       placeholder="给猫咪起个名字（可选）"
-      border="{{false}}"
+      border="{{true}}"
       bind:change="onFieldChange"
       data-field="cat_name"
     />
@@ -111,7 +123,7 @@
       placeholder="选择毛色"
       readonly
       right-icon="arrow"
-      border="{{false}}"
+      border="{{true}}"
       bind:click-input="onShowColorPicker"
     />
 
@@ -121,7 +133,7 @@
       placeholder="选择性别"
       readonly
       right-icon="arrow"
-      border="{{false}}"
+      border="{{true}}"
       bind:click-input="onShowGenderPicker"
     />
 
@@ -131,7 +143,7 @@
       placeholder="选择年龄段"
       readonly
       right-icon="arrow"
-      border="{{false}}"
+      border="{{true}}"
       bind:click-input="onShowAgePicker"
     />
 
@@ -156,7 +168,7 @@
       type="textarea"
       placeholder="描述一下遇见这只猫咪的情况..."
       autosize
-      border="{{false}}"
+      border="{{true}}"
       bind:change="onFieldChange"
       data-field="description"
     />
@@ -178,7 +190,7 @@
       round
       loading="{{submitting}}"
       disabled="{{submitting || submitDisabled}}"
-      color="#7EC8A8"
+      color="#9A88AB"
       bind:click="onSubmit"
     >
       {{targetCatId ? '提交记录' : '提交发现'}}

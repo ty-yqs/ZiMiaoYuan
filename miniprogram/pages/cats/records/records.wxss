@@ -1,5 +1,5 @@
 /**
- * 发现记录 / 便利贴 完整列表页样式
+ * 发现记录 / 便利贴 列表 — 藕荷
  */
 
 /* ========== 加载 & 错误 ========== */
@@ -9,27 +9,17 @@
   align-items: center;
   justify-content: center;
   padding-top: 200rpx;
+  gap: 20rpx;
 }
 
 .loading-text {
   font-size: var(--font-sm);
   color: var(--color-text-hint);
-  margin-top: var(--spacing-md);
 }
 
 .error-wrapper {
-  padding-top: 200rpx;
+  padding-top: 160rpx;
   text-align: center;
-}
-
-.retry-btn {
-  display: inline-block;
-  margin-top: var(--spacing-md);
-  padding: 12rpx 40rpx;
-  color: var(--color-primary);
-  font-size: var(--font-md);
-  border: 1rpx solid var(--color-primary);
-  border-radius: var(--radius-round);
 }
 
 /* ========== 功能未开放 ========== */
@@ -38,16 +28,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-top: 240rpx;
-}
-
-.disabled-icon {
-  font-size: 96rpx;
+  padding-top: 200rpx;
+  gap: 16rpx;
 }
 
 .disabled-text {
-  margin-top: var(--spacing-md);
-  font-size: var(--font-sm);
+  font-size: 23rpx;
+  letter-spacing: 1rpx;
   color: var(--color-text-hint);
 }
 
@@ -55,67 +42,86 @@
 .record-card {
   display: flex;
   flex-direction: row;
+  align-items: center;
+  margin: 20rpx var(--page-x) 0;
+  padding: 20rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .record-photo {
-  width: 120rpx;
-  height: 120rpx;
-  border-radius: var(--radius-sm);
+  width: 132rpx;
+  height: 132rpx;
+  border-radius: 32rpx;
   flex-shrink: 0;
   background: var(--color-bg-warm);
 }
 
 .record-info {
   flex: 1;
-  margin-left: var(--spacing-sm);
+  min-width: 0;
+  margin-left: 22rpx;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  gap: 6rpx;
 }
 
 .record-nickname {
-  font-size: var(--font-xs);
-  color: var(--color-accent);
-  font-weight: 600;
-  margin-bottom: 4rpx;
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 0.5rpx;
+  color: var(--color-primary-dark);
 }
 
 .record-desc {
-  font-size: var(--font-sm);
+  font-size: 25rpx;
+  line-height: 1.5;
   color: var(--color-text-primary);
-  margin-bottom: 4rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .record-time {
-  font-size: var(--font-xs);
+  font-size: 19rpx;
   color: var(--color-text-hint);
 }
 
 /* ========== 便利贴 ========== */
 .note-card {
-  /* card already provides background, radius, shadow, padding, margin */
+  margin: 20rpx var(--page-x) 0;
+  padding: 28rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .note-header {
   display: flex;
-  justify-content: space-between;
+  flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   margin-bottom: 12rpx;
 }
 
 .note-nickname {
-  font-size: var(--font-xs);
-  color: var(--color-accent);
-  font-weight: 600;
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 0.5rpx;
+  color: var(--color-primary-dark);
 }
 
 .note-time {
-  font-size: var(--font-xs);
+  font-size: 19rpx;
   color: var(--color-text-hint);
 }
 
 .note-content {
-  font-size: var(--font-md);
+  font-size: 26rpx;
+  line-height: 1.75;
   color: var(--color-text-primary);
-  line-height: 1.6;
 }

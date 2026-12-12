@@ -1,66 +1,63 @@
 <!--
-  cat-card — 猫咪卡片
+  cat-card — 猫咪卡片（竖版，两列）
   @param cat           - 猫咪数据
-  @param showRecentTime - 是否显示最近发现时间
   @param mode          - 卡片模式: default | compact
 -->
-<view class="cat-card card {{mode}} {{cat.passedAway ? 'passed-away' : ''}}" bind:tap="onTapCard">
+<view class="cat-card {{mode}} {{cat.passedAway ? 'passed-away' : ''}}" bind:tap="onTapCard">
 
-  <!-- ========== 头像区 ========== -->
-  <view class="card-avatar">
+  <!-- 封面 / 头像 -->
+  <view class="card-cover">
     <image
-      class="avatar-img"
-      src="{{cachedAvatar || cat.avatar || '/images/default-avatar.png'}}"
+      class="cover-img"
+      src="{{cachedAvatar || cat.avatar || '/images/avatar.png'}}"
       mode="aspectFill"
       lazy-load
     />
+
+    <!-- 状态角标 -->
+    <view class="cover-status" wx:if="{{cat.adopted || cat.passedAway || cat.missing}}">
+      <text class="status-pill adopted" wx:if="{{cat.adopted}}">已领养</text>
+      <text class="status-pill passed" wx:if="{{cat.passedAway}}">去喵星</text>
+      <text class="status-pill missing" wx:if="{{cat.missing}}">失踪</text>
+    </view>
+
     <!-- 性别角标 -->
     <view class="gender-badge male" wx:if="{{cat.gender === 'male'}}">
-      <image class="gender-badge-img" src="/images/gender-male.svg" />
+      <image class="gender-badge-img" src="/images/gender-male.svg" mode="aspectFit" />
     </view>
     <view class="gender-badge female" wx:if="{{cat.gender === 'female'}}">
-      <image class="gender-badge-img" src="/images/gender-female.svg" />
+      <image class="gender-badge-img" src="/images/gender-female.svg" mode="aspectFit" />
     </view>
   </view>
 
-  <!-- ========== 信息区 ========== -->
+  <!-- 简要信息 -->
   <view class="card-body">
-
-    <!-- 第一行：名字 + 年龄 + 毛色标签 -->
-    <view class="card-row card-name-row">
-      <text class="cat-name text-ellipsis">{{cat.cat_name || '未命名猫咪'}}</text>
-      <text class="age-label" wx:if="{{ageLabel}}">{{ageLabel}}</text>
-      <text class="color-tag">{{cat.color || '未知毛色'}}</text>
-      <text class="adopted-tag" wx:if="{{cat.adopted}}">已领养</text>
-      <text class="passed-away-tag" wx:if="{{cat.passedAway}}">去喵星</text>
-      <text class="missing-tag" wx:if="{{cat.missing}}">失踪</text>
+    <view class="card-name-row">
+      <text class="cat-name">{{cat.cat_name || '未命名猫咪'}}</text>
+      <text class="sex-male" wx:if="{{cat.gender === 'male'}}">♂</text>
+      <text class="sex-female" wx:if="{{cat.gender === 'female'}}">♀</text>
     </view>
 
-    <!-- 第二行：简介 -->
-    <view class="card-row card-desc-row">
-      <text class="card-desc text-ellipsis">{{cat.description || ''}}</text>
-    </view>
-
-    <!-- 第三行：地点 -->
-    <view class="card-row card-location-row">
+    <view class="card-meta-row">
+      <text class="cat-meta">{{cat.color || '未知毛色'}}</text>
+      <text class="meta-dot" wx:if="{{ageLabel}}">·</text>
+      <text class="cat-meta" wx:if="{{ageLabel}}">{{ageLabel}}</text>
       <block wx:if="{{showLocation && cat.location && cat.location.name}}">
-        <text class="row-icon">📍</text>
-        <text class="row-text text-ellipsis">{{cat.location.name}}</text>
+        <text class="meta-dot">·</text>
+        <text class="cat-meta cat-meta--place">{{cat.location.name}}</text>
       </block>
     </view>
 
-    <!-- 第四行：健康 + 评分 -->
-    <view class="card-row card-footer">
-      <view class="health-dots">
-        <text class="dot {{cat.health && cat.health.sterilized ? 'on' : ''}}">绝</text>
-        <text class="dot {{cat.health && cat.health.vaccinated ? 'on' : ''}}">疫</text>
+    <view class="card-footer">
+      <view class="health-tags" wx:if="{{cat.health}}">
+        <text class="health-chip {{cat.health.sterilized ? 'is-on' : ''}}">{{cat.health.sterilized ? '已绝育' : '未绝育'}}</text>
+        <text class="health-chip {{cat.health.vaccinated ? 'is-on' : ''}}">{{cat.health.vaccinated ? '已免疫' : '未免疫'}}</text>
       </view>
       <view class="rating-display" wx:if="{{ratingDisplay}}">
-        <text class="rating-star">亲人指数：</text>
+        <image class="rating-icon" src="/images/icons/soft/star-fill.png" mode="aspectFit" />
         <text class="rating-value">{{ratingDisplay}}</text>
       </view>
     </view>
-
   </view>
 
 </view>

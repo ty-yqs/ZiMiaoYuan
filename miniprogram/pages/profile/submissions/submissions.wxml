@@ -6,7 +6,7 @@
 
   <!-- 加载中 -->
   <view wx:if="{{loading}}" class="loading-wrapper">
-    <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
+    <van-loading type="spinner" size="48rpx" color="#9A88AB" />
     <text class="loading-text">加载中...</text>
   </view>
 
@@ -20,7 +20,7 @@
   <block wx:else>
     <van-tabs
       active="{{activeTab}}"
-      color="#7EC8A8"
+      color="#9A88AB"
       sticky
       bind:change="onTabChange"
     >
@@ -63,7 +63,7 @@
 
           <!-- 加载更多 -->
           <view class="load-more">
-            <van-loading wx:if="{{catsLoadingMore}}" type="spinner" size="32rpx" color="#7EC8A8" />
+            <van-loading wx:if="{{catsLoadingMore}}" type="spinner" size="32rpx" color="#9A88AB" />
             <text wx:elif="{{catsHasMore}}" class="load-more-text" data-type="cats" bind:tap="onTapLoadMore">加载更多</text>
             <text wx:else class="load-more-end">—— 已经到底了 ——</text>
           </view>
@@ -108,7 +108,7 @@
 
           <!-- 加载更多 -->
           <view class="load-more">
-            <van-loading wx:if="{{recordsLoadingMore}}" type="spinner" size="32rpx" color="#7EC8A8" />
+            <van-loading wx:if="{{recordsLoadingMore}}" type="spinner" size="32rpx" color="#9A88AB" />
             <text wx:elif="{{recordsHasMore}}" class="load-more-text" data-type="records" bind:tap="onTapLoadMore">加载更多</text>
             <text wx:else class="load-more-end">—— 已经到底了 ——</text>
           </view>
@@ -151,7 +151,7 @@
 
           <!-- 加载更多 -->
           <view class="load-more">
-            <van-loading wx:if="{{editsLoadingMore}}" type="spinner" size="32rpx" color="#7EC8A8" />
+            <van-loading wx:if="{{editsLoadingMore}}" type="spinner" size="32rpx" color="#9A88AB" />
             <text wx:elif="{{editsHasMore}}" class="load-more-text" data-type="editProposals" bind:tap="onTapLoadMore">加载更多</text>
             <text wx:else class="load-more-end">—— 已经到底了 ——</text>
           </view>

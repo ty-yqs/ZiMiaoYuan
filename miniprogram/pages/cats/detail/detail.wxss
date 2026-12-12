@@ -1,5 +1,5 @@
 /**
- * 猫咪详情页样式
+ * 猫咪详情页 — 藕荷
  */
 
 /* ========== 加载 & 错误 ========== */
@@ -9,27 +9,17 @@
   align-items: center;
   justify-content: center;
   padding-top: 200rpx;
+  gap: 20rpx;
 }
 
 .loading-text {
   font-size: var(--font-sm);
   color: var(--color-text-hint);
-  margin-top: var(--spacing-md);
 }
 
 .error-wrapper {
-  padding-top: 200rpx;
+  padding-top: 160rpx;
   text-align: center;
-}
-
-.retry-btn {
-  display: inline-block;
-  margin-top: var(--spacing-md);
-  padding: 12rpx 40rpx;
-  color: var(--color-primary);
-  font-size: var(--font-md);
-  border: 1rpx solid var(--color-primary);
-  border-radius: var(--radius-round);
 }
 
 /* ========== 图片轮播 ========== */
@@ -37,83 +27,126 @@
   display: flex;
   flex-direction: row;
   white-space: nowrap;
-  padding: var(--spacing-sm) var(--spacing-md);
+  padding: 24rpx var(--page-x) 6rpx;
 }
 
 .photo-item {
   display: inline-block;
-  width: 280rpx;
-  height: 280rpx;
-  border-radius: var(--radius-md);
-  margin-right: var(--spacing-sm);
+  width: 540rpx;
+  height: 420rpx;
+  border-radius: var(--radius-lg);
+  margin-right: 16rpx;
   background: var(--color-bg-warm);
+  box-shadow: var(--shadow-sm);
 }
 
-/* ========== 基本信息卡片 ========== */
+.photo-item:only-child {
+  width: 686rpx;
+}
+
+/* ========== 基本信息 ========== */
 .info-card {
-  margin-top: var(--spacing-sm);
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-card);
 }
 
-.info-header {
-  margin-bottom: var(--spacing-sm);
+.info-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10rpx;
 }
 
 .cat-name {
-  font-size: var(--font-xl);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 46rpx;
+  font-weight: 500;
+  letter-spacing: 2rpx;
+  line-height: 1.3;
   color: var(--color-text-primary);
-  margin-right: var(--spacing-xs);
 }
 
 .gender-icon {
-  width: 36rpx;
-  height: 36rpx;
+  width: 32rpx;
+  height: 32rpx;
   flex-shrink: 0;
-  margin-left: 4rpx;
+  opacity: 0.85;
+}
+
+.info-pills {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 20rpx;
+}
+
+.info-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 40rpx;
+  padding: 0 18rpx;
+  border-radius: var(--radius-chip);
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 0.5rpx;
+  line-height: 1;
+}
+
+.info-pill.adopted {
+  color: var(--color-butter);
+  background: var(--color-butter-soft);
+}
+
+.info-pill.muted {
+  color: var(--color-text-hint);
+  background: var(--color-bg-warm);
+}
+
+.info-pill.color {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-soft);
 }
 
 .info-row {
-  margin-top: 8rpx;
-}
-
-.info-icon {
-  font-size: var(--font-sm);
-  margin-right: 12rpx;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 24rpx;
 }
 
 .info-icon-img {
-  height: 32rpx;
-  margin-right: 12rpx;
+  width: 30rpx;
+  height: 30rpx;
+  opacity: 0.72;
 }
 
 .info-text {
-  font-size: var(--font-sm);
+  font-size: 23rpx;
+  letter-spacing: 0.5rpx;
   color: var(--color-text-secondary);
-  flex: 1;
 }
 
-.nav-link {
-  font-size: var(--font-sm);
-  color: var(--color-primary);
-}
-
-/* ========== 健康状态 ========== */
-.health-card {
-  margin-top: var(--spacing-sm);
-}
-
+/* ========== 通用卡片标题 ========== */
 .section-title-sm {
-  font-size: var(--font-md);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 30rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
   color: var(--color-text-primary);
-  margin-bottom: var(--spacing-sm);
+  margin-bottom: 24rpx;
 }
 
 .section-title-row {
   display: flex;
-  justify-content: space-between;
+  flex-direction: row;
   align-items: center;
-  margin-bottom: var(--spacing-sm);
+  justify-content: space-between;
+  margin-bottom: 8rpx;
 }
 
 .section-title-row .section-title-sm {
@@ -121,136 +154,362 @@
 }
 
 .section-more {
-  font-size: var(--font-xs);
-  color: var(--color-primary);
+  font-size: 21rpx;
+  letter-spacing: 0.3rpx;
+  color: var(--color-primary-dark);
   flex-shrink: 0;
 }
 
-.health-grid {
+/* ========== 猫猫人格 / 海报入口 ========== */
+.talk-card {
   display: flex;
   flex-direction: row;
-  gap: var(--spacing-md);
+  align-items: center;
+  justify-content: space-between;
+  margin: 20rpx var(--page-x) 0;
+  padding: 26rpx 30rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
-.health-item {
+.talk-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.talk-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 22rpx;
+  flex-shrink: 0;
+}
+
+.talk-icon-img {
+  width: 34rpx;
+  height: 34rpx;
+}
+
+.talk-texts {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: var(--color-bg);
-  border-radius: var(--radius-sm);
-  flex: 1;
+  min-width: 0;
 }
 
-.health-icon-img {
-  height: 48rpx;
-  margin-bottom: 4rpx;
+.talk-title {
+  font-size: 28rpx;
+  font-weight: 500;
+  letter-spacing: 0.4rpx;
+  color: var(--color-text-primary);
 }
 
-.health-label {
-  font-size: var(--font-xs);
+.talk-sub {
+  margin-top: 6rpx;
+  font-size: 21rpx;
   color: var(--color-text-hint);
 }
 
-.health-item.editable {
-  border: 2rpx dashed var(--color-primary-light);
+.talk-arrow {
+  font-size: 34rpx;
+  line-height: 1;
+  color: var(--color-text-hint);
+  opacity: 0.6;
+  margin-left: 16rpx;
 }
 
-.health-item.editable:active {
-  background: rgba(126, 200, 168, 0.1);
-  transform: scale(0.96);
+/* ========== 简介 ========== */
+.desc-card {
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.desc-text {
+  font-size: 26rpx;
+  line-height: 1.85;
+  letter-spacing: 0.3rpx;
+  color: var(--color-text-secondary);
 }
 
 /* ========== 亲人指数 ========== */
 .rating-card {
-  margin-top: var(--spacing-sm);
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .rating-summary {
   display: flex;
+  flex-direction: row;
+  align-items: flex-end;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--spacing-sm);
+  margin-bottom: 20rpx;
 }
 
 .rating-avg-row {
   display: flex;
   align-items: baseline;
+  gap: 4rpx;
 }
 
 .rating-avg-score {
-  font-size: 56rpx;
-  font-weight: 700;
-  color: var(--color-accent);
+  font-family: var(--font-num);
+  font-size: 64rpx;
+  font-weight: 500;
+  letter-spacing: -1rpx;
   line-height: 1;
+  color: var(--color-primary-dark);
 }
 
 .rating-avg-unit {
-  font-size: var(--font-sm);
+  font-size: 22rpx;
   color: var(--color-text-hint);
-  margin-left: 4rpx;
 }
 
 .rating-count {
-  font-size: var(--font-xs);
+  font-size: 20rpx;
   color: var(--color-text-hint);
 }
 
-/* 星级选择器 */
 .star-picker {
+  display: flex;
+  flex-direction: row;
+  gap: 12rpx;
+}
+
+.star-item {
+  padding: 6rpx;
+  transition: transform 0.15s ease;
+}
+
+.star-item:active {
+  transform: scale(0.9);
+}
+
+.star-icon-img {
+  width: 48rpx;
+  height: 48rpx;
+}
+
+.star-disabled {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+/* ========== 健康状态 ========== */
+.health-card {
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.health-grid {
   display: flex;
   flex-direction: row;
   gap: 16rpx;
 }
 
-.star-item {
-  padding: 8rpx;
+.health-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  padding: 28rpx 16rpx;
+  border-radius: 36rpx;
+  background: var(--color-bg-warm);
+  transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.star-icon-img {
+.health-icon-img {
+  width: 44rpx;
   height: 44rpx;
+  opacity: 0.7;
 }
 
-.star-disabled {
-  pointer-events: none;
-  opacity: 0.6;
+.health-label {
+  font-size: 21rpx;
+  letter-spacing: 0.5rpx;
+  color: var(--color-text-hint);
 }
 
-/* ========== 简介 ========== */
-.desc-card {
-  margin-top: var(--spacing-sm);
+.health-item.done {
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.6);
 }
 
-.desc-text {
-  font-size: var(--font-sm);
-  color: var(--color-text-secondary);
-  line-height: 1.8;
+.health-item.done .health-icon-img {
+  opacity: 1;
+}
+
+.health-item.done .health-label {
+  color: var(--color-primary-dark);
+  font-weight: 500;
+}
+
+.health-item.editable:active {
+  transform: scale(0.96);
+}
+
+/* ========== 猫咪关系 ========== */
+.relationship-card {
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.relationship-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.relationship-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 18rpx;
+  border-radius: 32rpx;
+  background: var(--color-bg-warm);
+  transition: background 0.15s ease;
+}
+
+.relationship-item:active {
+  background: var(--color-primary-soft);
+}
+
+.rel-avatar {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 26rpx;
+  margin-right: 20rpx;
+  flex-shrink: 0;
+  background: var(--color-bg-card);
+}
+
+.rel-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rel-label {
+  font-size: 19rpx;
+  letter-spacing: 1rpx;
+  color: var(--color-primary-dark);
+  font-weight: 500;
+  margin-bottom: 4rpx;
+}
+
+.rel-cat-name {
+  font-size: 27rpx;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.rel-desc {
+  font-size: 20rpx;
+  color: var(--color-text-hint);
+  margin-top: 4rpx;
+}
+
+.rel-arrow {
+  font-size: 30rpx;
+  line-height: 1;
+  color: var(--color-text-hint);
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+
+/* ========== 便利贴 ========== */
+.notes-card {
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.note-item {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid var(--color-hairline);
+}
+
+.note-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.note-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+
+.note-nickname {
+  font-size: 21rpx;
+  color: var(--color-primary-dark);
+  font-weight: 500;
+}
+
+.note-time {
+  font-size: 19rpx;
+  color: var(--color-text-hint);
+}
+
+.note-content {
+  font-size: 25rpx;
+  line-height: 1.7;
+  color: var(--color-text-primary);
 }
 
 /* ========== 发现记录 ========== */
 .records-card {
-  margin-top: var(--spacing-sm);
+  margin: 20rpx var(--page-x) 0;
+  padding: 34rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .record-month {
   display: block;
-  font-size: var(--font-xs);
+  font-size: 20rpx;
+  letter-spacing: 1rpx;
   color: var(--color-text-hint);
-  margin: var(--spacing-sm) 0 8rpx;
+  margin: 20rpx 0 12rpx;
 }
 
 .record-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 6rpx;
+  gap: 8rpx;
 }
 
 .record-grid-item {
-  width: calc((100% - 12rpx) / 3);
-  height: 0;
-  padding-bottom: calc((100% - 12rpx) / 3);
   position: relative;
-  border-radius: 4rpx;
+  width: calc((100% - 16rpx) / 3);
+  height: 0;
+  padding-bottom: calc((100% - 16rpx) / 3);
+  border-radius: 20rpx;
   background: var(--color-bg-warm);
   overflow: hidden;
 }
@@ -263,182 +522,64 @@
   height: 100%;
 }
 
-.record-note-icon {
-  width: 100rpx;
-  height: 100rpx;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  background: var(--color-bg-warm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 44rpx;
-}
-
-/* ========== 猫咪关系 ========== */
-.relationship-card {
-  margin-top: var(--spacing-sm);
-}
-
-.relationship-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.relationship-item {
-  display: flex;
-  align-items: center;
-  padding: var(--spacing-sm);
-  background: var(--color-bg-warm);
-  border-radius: var(--radius-sm);
-  border: 2rpx solid transparent;
-}
-
-.relationship-item:active {
-  background: rgba(126, 200, 168, 0.08);
-  border-color: var(--color-primary-light);
-}
-
-.rel-avatar {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: var(--radius-round);
-  margin-right: var(--spacing-sm);
-  flex-shrink: 0;
-  background: var(--color-bg-warm);
-}
-
-.rel-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.rel-label {
-  font-size: var(--font-xs);
-  color: var(--color-primary);
-  font-weight: 600;
-  margin-bottom: 2rpx;
-}
-
-.rel-cat-name {
-  font-size: var(--font-md);
-  color: var(--color-text-primary);
-  font-weight: 500;
-}
-
-.rel-desc {
-  font-size: var(--font-xs);
-  color: var(--color-text-hint);
-  margin-top: 2rpx;
-}
-
-.rel-arrow {
-  font-size: 28rpx;
-  color: var(--color-text-hint);
-  flex-shrink: 0;
-  margin-left: var(--spacing-xs);
-}
-
-/* ========== 便利贴板块 ========== */
-.notes-card {
-  margin-top: var(--spacing-sm);
-}
-
-.note-item {
-  padding: var(--spacing-sm) 0;
-  border-bottom: 1rpx solid var(--color-border);
-}
-
-.note-item:last-child {
-  border-bottom: none;
-}
-
-.note-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8rpx;
-}
-
-.note-nickname {
-  font-size: var(--font-xs);
-  color: var(--color-accent);
-  font-weight: 600;
-}
-
-.note-time {
-  font-size: var(--font-xs);
-  color: var(--color-text-hint);
-}
-
-.note-content {
-  font-size: var(--font-sm);
-  color: var(--color-text-primary);
-  line-height: 1.6;
-}
-
 /* ========== 疫苗说明 ========== */
 .vaccine-note {
-  padding: 16rpx var(--spacing-md);
-  text-align: left;
+  padding: 22rpx var(--page-x) 0;
 }
 
 .vaccine-note-text {
-  font-size: 22rpx;
+  font-size: 19rpx;
+  letter-spacing: 0.3rpx;
   color: var(--color-text-hint);
 }
 
-/* ========== 底部按钮 ========== */
+/* ========== 底部操作 ========== */
 .bottom-btn-fixed {
   position: fixed;
-  bottom: 0;
   left: 0;
   right: 0;
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: var(--color-bg-card);
-  box-shadow: 0 -2rpx 10rpx rgba(0,0,0,0.05);
+  bottom: 0;
+  padding: 20rpx var(--page-x) calc(20rpx + var(--safe-area-bottom));
+  background: linear-gradient(180deg, rgba(244, 241, 244, 0) 0%, var(--color-bg) 34%);
+  z-index: 120;
 }
 
 .bottom-btn-row {
   display: flex;
-  gap: var(--spacing-sm);
+  flex-direction: row;
+  gap: 12rpx;
+  padding: 10rpx;
+  border-radius: var(--radius-chip);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-float);
 }
 
-.upload-record-btn {
+.edit-btn,
+.upload-record-btn,
+.sticky-note-btn {
   flex: 1;
-  padding: 20rpx 0;
-  background: var(--color-primary);
-  color: #fff;
-  border-radius: var(--radius-lg);
-  font-size: var(--font-md);
-  font-weight: 600;
-  text-align: center;
+  height: 84rpx;
+  line-height: 84rpx;
+  border-radius: var(--radius-chip);
+  font-size: 25rpx;
+  font-weight: 500;
+  letter-spacing: 0.5rpx;
 }
 
 .edit-btn {
-  flex: 1;
-  padding: 20rpx 0;
-  background: var(--color-bg);
+  background: var(--color-bg-warm);
   color: var(--color-text-secondary);
-  border: 2rpx solid var(--color-border);
-  border-radius: var(--radius-lg);
-  font-size: var(--font-md);
-  font-weight: 500;
-  text-align: center;
+}
+
+.upload-record-btn {
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.28);
 }
 
 .sticky-note-btn {
-  flex: 1;
-  padding: 20rpx 0;
-  background: var(--color-accent);
-  color: #fff;
-  border-radius: var(--radius-lg);
-  font-size: var(--font-md);
-  font-weight: 600;
-  text-align: center;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 /* ========== 便利贴弹窗 ========== */
@@ -448,7 +589,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(48, 40, 54, 0.42);
+  backdrop-filter: blur(8rpx);
   z-index: 1000;
   display: flex;
   align-items: flex-end;
@@ -457,120 +599,86 @@
 
 .sticky-note-panel {
   width: 100%;
+  padding: 36rpx var(--page-x) calc(36rpx + var(--safe-area-bottom));
+  border-radius: 56rpx 56rpx 0 0;
   background: var(--color-bg-card);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  padding: var(--spacing-md);
-  padding-bottom: calc(var(--spacing-md) + var(--safe-area-bottom));
 }
 
 .sticky-note-header {
   display: flex;
-  justify-content: space-between;
+  flex-direction: row;
   align-items: center;
-  margin-bottom: var(--spacing-sm);
+  justify-content: space-between;
+  margin-bottom: 24rpx;
 }
 
 .sticky-note-title {
-  font-size: var(--font-lg);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 34rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
   color: var(--color-text-primary);
 }
 
 .sticky-note-close {
-  font-size: var(--font-lg);
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--color-bg-warm);
   color: var(--color-text-hint);
-  padding: 8rpx;
+  font-size: 26rpx;
 }
 
 .sticky-note-input {
   width: 100%;
-  height: 160rpx;
-  padding: var(--spacing-sm);
-  background: var(--color-bg);
-  border-radius: var(--radius-md);
-  font-size: var(--font-md);
+  height: 180rpx;
+  padding: 24rpx;
+  border-radius: 32rpx;
+  background: var(--color-bg-warm);
+  box-shadow: var(--shadow-inset-soft);
+  font-size: 26rpx;
+  line-height: 1.6;
   color: var(--color-text-primary);
   box-sizing: border-box;
 }
 
 .sticky-note-hint {
-  padding: var(--spacing-xs) 0 0;
+  padding: 14rpx 0 0;
 }
 
 .sticky-note-hint text {
-  font-size: var(--font-xs);
+  font-size: 19rpx;
   color: var(--color-text-hint);
 }
 
 .sticky-note-footer {
   display: flex;
-  justify-content: space-between;
+  flex-direction: row;
   align-items: center;
-  margin-top: var(--spacing-sm);
+  justify-content: space-between;
+  margin-top: 24rpx;
 }
 
 .sticky-note-count {
-  font-size: var(--font-xs);
+  font-size: 20rpx;
+  font-family: var(--font-num);
   color: var(--color-text-hint);
 }
 
 .sticky-note-submit {
-  padding: 12rpx 40rpx;
-  background: var(--color-accent);
-  color: #fff;
-  border-radius: var(--radius-md);
-  font-size: var(--font-sm);
-  font-weight: 600;
+  height: 72rpx;
+  line-height: 72rpx;
+  padding: 0 44rpx;
+  border-radius: var(--radius-chip);
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: 25rpx;
+  font-weight: 500;
 }
 
 .sticky-note-submit[disabled] {
-  background: #ddd;
-  color: #999;
-}
-
-/* ==================== 猫猫人格入口 ==================== */
-.talk-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24rpx 28rpx;
-}
-
-.talk-left {
-  display: flex;
-  align-items: center;
-  flex: 1;
-}
-
-.talk-avatar {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 50%;
-  background: #EEF7F2;
-  font-size: 32rpx;
-  line-height: 64rpx;
-  text-align: center;
-  margin-right: 20rpx;
-}
-
-.talk-texts {
-  display: flex;
-  flex-direction: column;
-}
-
-.talk-title {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.talk-sub {
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: #999999;
-}
-
-.talk-arrow {
-  font-size: 36rpx;
-  color: #C7C7C7;
+  background: var(--color-bg-warm);
+  color: var(--color-text-hint);
 }

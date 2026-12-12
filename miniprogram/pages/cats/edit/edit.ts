@@ -191,7 +191,7 @@ Page({
     this.setData({ submitting: true });
     showLoading('提交中...');
 
-    const updates: Record<string, string> = {};
+    const updates: Record<string, any> = {};
     if (this.data.cat_name) updates.cat_name = this.data.cat_name;
     if (this.data.color) updates.color = this.data.color;
     if (this.data.gender) updates.gender = this.data.gender;

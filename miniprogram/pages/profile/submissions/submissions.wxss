@@ -38,13 +38,16 @@
 }
 
 .submission-list {
-  padding: var(--spacing-sm) var(--spacing-md);
+  padding: 20rpx 0 0;
 }
 
 /* ========== 提交卡片 ========== */
 .submission-card {
-  margin-bottom: var(--spacing-sm);
-  padding: var(--spacing-md);
+  margin: 0 var(--page-x) 20rpx;
+  padding: 28rpx;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .submission-header {
@@ -52,10 +55,10 @@
 }
 
 .submission-thumb {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: var(--radius-sm);
-  margin-right: var(--spacing-sm);
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 28rpx;
+  margin-right: 20rpx;
   flex-shrink: 0;
   background: var(--color-bg-warm);
 }
@@ -65,32 +68,35 @@
 }
 
 .submission-name {
-  font-size: var(--font-md);
+  font-size: 27rpx;
   font-weight: 500;
+  letter-spacing: 0.4rpx;
   color: var(--color-text-primary);
 }
 
 .submission-cat-link {
-  font-size: var(--font-sm);
-  color: var(--color-primary);
-  margin-left: var(--spacing-sm);
-  padding: 2rpx 8rpx;
+  font-size: 22rpx;
+  color: var(--color-primary-dark);
+  margin-left: 12rpx;
+  padding: 2rpx 10rpx;
+  border-radius: var(--radius-chip);
+  background: var(--color-primary-soft);
 }
 
 .submission-time {
   display: block;
-  font-size: var(--font-xs);
+  margin-top: 6rpx;
+  font-size: 20rpx;
   color: var(--color-text-hint);
-  margin-top: 4rpx;
 }
 
 .submission-desc {
-  margin-top: var(--spacing-sm);
-  padding-top: var(--spacing-sm);
-  border-top: 1rpx solid var(--color-border-light);
-  font-size: var(--font-sm);
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--color-hairline);
+  font-size: 23rpx;
+  line-height: 1.65;
   color: var(--color-text-secondary);
-  line-height: 1.6;
 }
 
 .changes-label {
@@ -100,13 +106,13 @@
 
 /* ========== 拒绝原因 ========== */
 .reject-reason {
-  margin-top: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: #FFF0F0;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-sm);
-  color: #e74c3c;
-  line-height: 1.5;
+  margin-top: 20rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 24rpx;
+  background: var(--color-danger-soft);
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: var(--color-danger);
 }
 
 .reject-label {
@@ -115,13 +121,13 @@
 
 /* ========== 加载更多 ========== */
 .load-more {
-  padding: 32rpx 0;
+  padding: 28rpx 0;
   text-align: center;
 }
 
 .load-more-text {
-  font-size: var(--font-sm);
-  color: var(--color-primary);
+  font-size: 22rpx;
+  color: var(--color-primary-dark);
 }
 
 .load-more-text:active {
@@ -129,6 +135,7 @@
 }
 
 .load-more-end {
-  font-size: var(--font-xs);
+  font-size: 20rpx;
+  letter-spacing: 1.2rpx;
   color: var(--color-text-hint);
 }

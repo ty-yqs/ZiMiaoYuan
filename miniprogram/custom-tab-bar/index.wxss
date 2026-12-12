@@ -1,42 +1,78 @@
 /**
- * 自定义底部标签栏样式
+ * 自定义底部标签栏
+ * 纯图标，低高度；中央「动态」圆钮垂直居中，略微超出导航条
  */
 
-.tab-bar {
+.tabbar {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: calc(16rpx + env(safe-area-inset-bottom, 0rpx));
+  height: 96rpx;
+  padding: 0 40rpx;
+  border-radius: 36rpx;
+  background: rgba(250, 247, 250, 0.97);
+  box-shadow:
+    0 16rpx 38rpx rgba(94, 82, 104, 0.14),
+    0 3rpx 8rpx rgba(94, 82, 104, 0.04),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.95);
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  height: calc(100rpx + var(--safe-area-bottom, 0));
-  padding-bottom: var(--safe-area-bottom, 0);
-  background: #fff;
-  border-top: 1rpx solid #eee;
   z-index: 999;
 }
 
-.tab-item {
+.tab {
+  position: relative;
+  flex: 1;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  height: 120rpx;
+  min-width: 0;
 }
 
-.tab-icon {
-  width: 40rpx;
-  height: 40rpx;
+.tab__icon-wrap {
+  width: 48rpx;
+  height: 48rpx;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s ease;
 }
 
-.tab-item-sm .tab-icon {
-  width: 30rpx;
-  height: 50rpx;
+.tab__icon {
+  width: 44rpx;
+  height: 44rpx;
+  opacity: 0.9;
 }
 
-.tab-text {
-  margin-top: 4rpx;
-  font-size: 20rpx;
+.tab.is-active .tab__icon-wrap {
+  transform: translateY(-1rpx);
+}
+
+/* 中央「动态」：圆钮与导航条垂直居中，上下各略超出 6rpx */
+.tab--center {
+  flex: 0 0 112rpx;
+}
+
+.tab--center .tab__icon-wrap {
+  width: 108rpx;
+  height: 108rpx;
+  min-width: 108rpx;
+  min-height: 108rpx;
+  flex: none;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #cbabb3 0%, #b98c95 100%);
+  box-shadow:
+    0 12rpx 24rpx rgba(150, 108, 118, 0.26),
+    0 3rpx 8rpx rgba(150, 108, 118, 0.10),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.42);
+}
+
+.tab--center .tab__icon {
+  width: 44rpx;
+  height: 44rpx;
+  opacity: 1;
 }

@@ -1,12 +1,13 @@
 {
-  "navigationBarTitleText": "猫咪档案",
+  "navigationBarTitleText": "",
   "usingComponents": {
     "cat-card": "/components/cat-card/cat-card",
     "van-search": "@vant/weapp/search/index",
     "van-dropdown-menu": "@vant/weapp/dropdown-menu/index",
     "van-dropdown-item": "@vant/weapp/dropdown-item/index",
     "van-empty": "@vant/weapp/empty/index",
-    "van-loading": "@vant/weapp/loading/index"
+    "van-loading": "@vant/weapp/loading/index",
+    "van-icon": "@vant/weapp/icon/index"
   },
   "enablePullDownRefresh": true
 }

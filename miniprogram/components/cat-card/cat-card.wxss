@@ -1,269 +1,253 @@
 /**
- * cat-card — 猫咪卡片样式
+ * cat-card — 竖版猫咪卡片（两列）
  */
 
 /* ========== 卡片容器 ========== */
 .cat-card {
   display: flex;
-  flex-direction: row;
-  padding: 20rpx;
-  margin: 16rpx 24rpx;
-  background: #fffffffa;
-  border: 2rpx solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.08);
-  transition: transform 0.15s ease;
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
+  padding: 14rpx;
+  background: var(--color-bg-card);
+  border-radius: 40rpx;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  box-sizing: border-box;
 }
 
 .cat-card:active {
-  transform: scale(0.985);
-  background: var(--color-bg);
+  transform: scale(0.975);
+  box-shadow: var(--shadow-xs);
 }
 
-/* ========== 头像区 ========== */
-.card-avatar {
+/* ========== 封面 ========== */
+.card-cover {
   position: relative;
-  flex-shrink: 0;
-  width: 140rpx;
-  height: 140rpx;
-  border-radius: var(--radius-md);
+  width: 100%;
+  height: 0;
+  padding-bottom: 76%;
+  border-radius: 30rpx;
   overflow: hidden;
   background: var(--color-bg-warm);
 }
 
-.avatar-img {
+.cover-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
 
-/* 去喵星的猫咪头像黑白显示 */
-.cat-card.passed-away .avatar-img {
+.cat-card.passed-away .cover-img {
   filter: grayscale(100%);
 }
 
-.cat-card.passed-away .gender-badge.male,
-.cat-card.passed-away .gender-badge.female {
-  background: #9B9B9B;
+/* 状态角标 */
+.cover-status {
+  position: absolute;
+  top: 10rpx;
+  left: 10rpx;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  max-width: calc(100% - 20rpx);
 }
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 34rpx;
+  padding: 0 12rpx;
+  border-radius: var(--radius-chip);
+  font-size: 17rpx;
+  font-weight: 500;
+  letter-spacing: 0.3rpx;
+  line-height: 1;
+  background: rgba(250, 247, 250, 0.86);
+  backdrop-filter: blur(8rpx);
+}
+
+.status-pill.adopted { color: var(--color-butter); }
+.status-pill.passed,
+.status-pill.missing { color: var(--color-text-hint); }
 
 /* 性别角标 */
 .gender-badge {
   position: absolute;
-  bottom: 4rpx;
-  right: 4rpx;
-  width: 36rpx;
-  height: 36rpx;
-  border-radius: var(--radius-round);
+  right: 10rpx;
+  bottom: 10rpx;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.gender-badge-img {
-  width: 24rpx;
-  height: 24rpx;
+  background: rgba(250, 247, 250, 0.86);
+  box-shadow: 0 4rpx 10rpx rgba(80, 72, 88, 0.12);
 }
 
 .gender-badge.male {
-  background: #5B9BD5;
+  background: var(--color-blue);
 }
 
 .gender-badge.female {
-  background: #E8749F;
+  background: var(--color-blush);
+}
+
+.gender-badge-img {
+  width: 21rpx;
+  height: 21rpx;
 }
 
 /* ========== 信息区 ========== */
 .card-body {
-  flex: 1;
-  margin-left: 20rpx;
+  min-width: 0;
+  padding: 16rpx 8rpx 8rpx;
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  gap: 6rpx;
 }
 
-.card-row {
+.card-name-row {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 5rpx;
+  min-width: 0;
 }
 
-/* 每行固定高度，确保所有卡片元素位置一致 */
-.card-name-row {
-  height: 44rpx;
-}
-
-.card-desc-row {
-  height: 36rpx;
-  overflow: hidden;
-}
-
-.card-location-row {
-  height: 36rpx;
-}
-
-.card-footer {
-  height: 36rpx;
-  justify-content: space-between;
-}
-
-/* ========== 第一行：名字 + 毛色 ========== */
 .cat-name {
-  font-size: 32rpx;
-  font-weight: 700;
+  font-size: 29rpx;
+  font-weight: 600;
+  letter-spacing: 0.3rpx;
+  line-height: 1.3;
   color: var(--color-text-primary);
-  max-width: 280rpx;
-  margin-right: 12rpx;
-}
-
-.color-tag {
-  flex-shrink: 0;
-  font-size: 22rpx;
-  color: var(--color-primary-dark);
-  background: rgba(126, 200, 168, 0.12);
-  padding: 4rpx 14rpx;
-  border-radius: 20rpx;
-  margin-right: 8rpx;
-}
-
-.age-label {
-  flex-shrink: 0;
-  font-size: 22rpx;
-  color: var(--color-accent);
-  background: rgba(242, 166, 90, 0.12);
-  padding: 4rpx 14rpx;
-  border-radius: 20rpx;
-  margin-right: 8rpx;
-}
-
-/* ========== 第二行：简介 ========== */
-.card-desc {
-  font-size: 24rpx;
-  color: var(--color-text-secondary);
-  line-height: 36rpx;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ========== 第三行：地点 ========== */
-.row-icon {
-  font-size: 24rpx;
-  margin-right: 4rpx;
+.sex-male,
+.sex-female {
   flex-shrink: 0;
-}
-
-.row-text {
-  font-size: 26rpx;
-  color: var(--color-text-secondary);
-}
-
-/* ========== 第四行：健康 ========== */
-/* 已领养标签 */
-.adopted-tag {
-  flex-shrink: 0;
-  font-size: 22rpx;
-  color: #E8A87C;
-  background: rgba(232, 168, 124, 0.12);
-  padding: 4rpx 14rpx;
-  border-radius: 20rpx;
-  margin-right: 8rpx;
-}
-
-/* 去喵星标签 */
-.passed-away-tag {
-  flex-shrink: 0;
-  font-size: 22rpx;
-  color: #9B9B9B;
-  background: rgba(155, 155, 155, 0.12);
-  padding: 4rpx 14rpx;
-  border-radius: 20rpx;
-  margin-right: 8rpx;
-}
-
-/* 失踪标签 */
-.missing-tag {
-  flex-shrink: 0;
-  font-size: 22rpx;
-  color: #9B9B9B;
-  background: rgba(155, 155, 155, 0.12);
-  padding: 4rpx 14rpx;
-  border-radius: 20rpx;
-  margin-right: 8rpx;
-}
-
-.health-dots {
-  display: flex;
-  gap: 8rpx;
-}
-
-.dot {
-  width: 36rpx;
-  height: 36rpx;
-  border-radius: var(--radius-round);
-  border: 2rpx solid var(--color-border);
   font-size: 20rpx;
-  color: var(--color-text-hint);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  font-weight: 600;
   line-height: 1;
 }
 
-.dot.on {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: #fff;
+.sex-male { color: var(--color-blue); }
+.sex-female { color: var(--color-blush); }
+
+.card-meta-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5rpx;
+  min-width: 0;
 }
 
-.recent-time {
-  font-size: 22rpx;
+.cat-meta {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  line-height: 1.4;
+  letter-spacing: 0.2rpx;
   color: var(--color-text-hint);
 }
 
-/* 评分展示 */
-.rating-display {
-  display: flex;
-  align-items: center;
-  gap: 2rpx;
+.cat-meta--place {
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.rating-star {
-  font-size: 22rpx;
+.meta-dot {
+  flex-shrink: 0;
+  font-size: 17rpx;
+  color: var(--color-text-hint);
+  opacity: 0.6;
+}
+
+/* 底部：健康 + 评分 */
+.card-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-top: 4rpx;
+  min-height: 34rpx;
+}
+
+.health-tags {
+  display: flex;
+  flex-direction: row;
+  gap: 6rpx;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.health-chip {
+  flex-shrink: 0;
+  padding: 4rpx 9rpx;
+  border-radius: var(--radius-chip);
+  font-size: 17rpx;
+  line-height: 1.2;
+  letter-spacing: 0.2rpx;
+  color: var(--color-text-hint);
+  background: var(--color-bg-warm);
+  white-space: nowrap;
+}
+
+.health-chip.is-on {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-soft);
+}
+
+.rating-display {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3rpx;
+  flex-shrink: 0;
+}
+
+.rating-icon {
+  width: 20rpx;
+  height: 20rpx;
+  opacity: 0.9;
 }
 
 .rating-value {
-  font-size: 22rpx;
-  font-weight: 600;
-  color: var(--color-accent);
-}
-
-.rating-num {
+  font-family: var(--font-num);
   font-size: 20rpx;
-  color: var(--color-text-hint);
+  font-weight: 500;
+  color: var(--color-primary-dark);
 }
 
 /* ========== Compact 模式 ========== */
 .cat-card.compact {
-  padding: 16rpx 20rpx;
-  margin: 8rpx 24rpx;
+  padding: 10rpx;
+  border-radius: 32rpx;
 }
 
-.cat-card.compact .card-avatar {
-  width: 100rpx;
-  height: 100rpx;
-  border-radius: var(--radius-round);
+.cat-card.compact .card-cover {
+  padding-bottom: 62%;
+  border-radius: 24rpx;
+}
+
+.cat-card.compact .card-body {
+  padding: 12rpx 6rpx 4rpx;
+  gap: 4rpx;
 }
 
 .cat-card.compact .cat-name {
-  font-size: 28rpx;
+  font-size: 26rpx;
 }
 
-.cat-card.compact .gender-badge {
-  width: 28rpx;
-  height: 28rpx;
-}
-
-.cat-card.compact .gender-badge-img {
-  width: 18rpx;
-  height: 18rpx;
+.cat-card.compact .health-chip {
+  font-size: 16rpx;
+  padding: 3rpx 8rpx;
 }

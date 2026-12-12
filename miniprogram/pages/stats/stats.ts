@@ -9,6 +9,7 @@ Page({
   data: {
     loading: true,
     error: '',
+    dateLabel: '',
 
     // 概览数据
     catCount: 0,
@@ -37,6 +38,9 @@ Page({
 
   onLoad() {
     wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage'] });
+    const now = new Date();
+    const dateLabel = `${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+    this.setData({ dateLabel });
     this.loadStats();
   },
 

@@ -1,21 +1,20 @@
-<!-- 自定义底部标签栏 -->
-<view class="tab-bar">
-  <view
-    wx:for="{{list}}"
-    wx:key="pagePath"
-    wx:if="{{item.pagePath !== '/pages/feed/feed' || feedOpen}}"
-    class="tab-item {{index === 1 ? 'tab-item-sm' : ''}}"
-    bind:tap="switchTab"
-    data-index="{{index}}"
-    data-path="{{item.pagePath}}"
-  >
-    <image
-      class="tab-icon"
-      src="{{selected === index ? item.selectedIconPath : item.iconPath}}"
-    />
-    <text
-      class="tab-text"
-      style="color: {{selected === index ? selectedColor : color}}"
-    >{{item.text}}</text>
-  </view>
+<!-- 自定义底部标签栏：纯图标，中央圆钮垂直居中 -->
+<view class="tabbar">
+  <block wx:for="{{list}}" wx:key="pagePath">
+    <view
+      wx:if="{{item.pagePath !== '/pages/feed/feed' || feedOpen}}"
+      class="tab {{selected === index ? 'is-active' : ''}} {{feedOpen && index === 2 ? 'tab--center' : ''}}"
+      bind:tap="switchTab"
+      data-index="{{index}}"
+      data-path="{{item.pagePath}}"
+    >
+      <view class="tab__icon-wrap">
+        <image
+          class="tab__icon"
+          src="{{selected === index ? item.selectedIconPath : item.iconPath}}"
+          mode="aspectFit"
+        />
+      </view>
+    </view>
+  </block>
 </view>

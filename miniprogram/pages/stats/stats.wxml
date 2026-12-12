@@ -1,12 +1,12 @@
 <!--
-  数据统计页
+  数据统计页 — 藕荷
 -->
-<view class="page-container">
+<view class="page-container stats-page">
 
   <!-- ==================== 加载中 ==================== -->
-  <view wx:if="{{loading}}" class="loading-wrapper">
-    <van-loading type="spinner" size="48rpx" color="#7EC8A8" />
-    <text class="loading-text">加载中...</text>
+  <view wx:if="{{loading}}" class="state-block">
+    <van-loading type="spinner" size="44rpx" color="#9A88AB" />
+    <text class="state-block__text">正在汇总数据…</text>
   </view>
 
   <!-- ==================== 错误 ==================== -->
@@ -18,114 +18,144 @@
   <!-- ==================== 统计内容 ==================== -->
   <block wx:else>
 
-    <!-- 概览卡片 -->
-    <view class="overview-grid">
-      <view class="stat-card">
-        <text class="stat-card-icon">🐱</text>
-        <text class="stat-card-number">{{catCount}}</text>
-        <text class="stat-card-label">在校猫咪</text>
+    <!-- 页面标题 -->
+    <view class="page-head">
+      <view>
+        <text class="page-head__title">校园猫咪数据</text>
+        <text class="page-head__sub">每一条记录，都让它们被看见</text>
       </view>
-      <view class="stat-card">
-        <text class="stat-card-icon">🖊️</text>
-        <text class="stat-card-number">{{namingRate}}%</text>
-        <text class="stat-card-label">命名率</text>
-      </view>
-      <view class="stat-card">
-        <text class="stat-card-icon">👶</text>
-        <text class="stat-card-number">{{sterilizationRate}}%</text>
-        <text class="stat-card-label">绝育率</text>
-      </view>
-      <view class="stat-card">
-        <text class="stat-card-icon">👀</text>
-        <text class="stat-card-number">{{todayVisits}}</text>
-        <text class="stat-card-label">今日访问</text>
-      </view>
+      <text class="count-pill">{{dateLabel}}</text>
     </view>
 
-    <!-- 总记录数 -->
-    <view class="card record-summary">
-      <view class="flex-row flex-between">
-        <text class="section-title">累计记录</text>
-        <text class="record-total">{{recordCount}} 条</text>
-      </view>
-    </view>
-
-    <!-- 性别分布 -->
-    <view class="card distro-card">
-      <text class="section-title">性别分布</text>
-      <view class="distro-list">
-        <view class="distro-item" wx:for="{{catsByGender}}" wx:key="name">
-          <text class="distro-name">{{item.label}}</text>
-          <view class="distro-bar-bg">
-            <view class="distro-bar-fill gender-bar" style="width: {{maxGenderCount > 0 ? item.count / maxGenderCount * 100 : 0}}%;" />
-          </view>
-          <text class="distro-count">{{item.count}}</text>
+    <!-- 在册猫咪 + 绝育率 -->
+    <view class="stat-hero">
+      <view class="stat-hero__left">
+        <text class="stat-hero__label">在册猫咪</text>
+        <view class="stat-hero__big">
+          <text class="stat-hero__num">{{catCount}}</text>
+          <text class="stat-hero__unit">只</text>
         </view>
+        <view class="stat-hero__delta">
+          <text class="delta-dot" />
+          <text>{{sterilizedCount}} 只已绝育</text>
+        </view>
+      </view>
+
+      <view class="ring">
+        <van-circle
+          value="{{sterilizationRate}}"
+          size="94"
+          stroke-width="7"
+          layer-color="#EDE8EF"
+          color="#A697B6"
+          text=""
+        >
+          <view class="ring-center">
+            <text class="ring-num">{{sterilizationRate}}%</text>
+            <text class="ring-cap">绝育率</text>
+          </view>
+        </van-circle>
+      </view>
+    </view>
+
+    <!-- 指标格 -->
+    <view class="metric-grid">
+      <view class="metric metric--sage">
+        <image class="metric__icon" src="/images/icons/soft/quick-ai.png" mode="aspectFit" />
+        <view class="metric__num">{{namingRate}}<text class="metric__unit">%</text></view>
+        <text class="metric__label">命名率</text>
+      </view>
+      <view class="metric metric--lilac">
+        <image class="metric__icon" src="/images/icons/soft/shield.png" mode="aspectFit" />
+        <view class="metric__num">{{sterilizationRate}}<text class="metric__unit">%</text></view>
+        <text class="metric__label">绝育率</text>
+      </view>
+      <view class="metric metric--blush">
+        <image class="metric__icon" src="/images/icons/soft/profile.png" mode="aspectFit" />
+        <view class="metric__num">{{todayVisits}}</view>
+        <text class="metric__label">今日访问</text>
+      </view>
+      <view class="metric metric--butter">
+        <image class="metric__icon" src="/images/icons/soft/archive.png" mode="aspectFit" />
+        <view class="metric__num">{{recordCount}}</view>
+        <text class="metric__label">累计记录</text>
       </view>
     </view>
 
     <!-- 毛色分布 -->
-    <view class="card distro-card">
-      <text class="section-title">毛色分布</text>
+    <view class="distro-card distro-card--color">
+      <view class="distro-head">
+        <text class="distro-title">毛色分布</text>
+        <text class="distro-sub">基于 {{catCount}} 份档案</text>
+      </view>
       <view class="distro-list">
         <view class="distro-item" wx:for="{{catsByColor}}" wx:key="name">
           <text class="distro-name">{{item.label}}</text>
-          <view class="distro-bar-bg">
-            <view class="distro-bar-fill color-bar" style="width: {{maxColorCount > 0 ? item.count / maxColorCount * 100 : 0}}%;" />
+          <view class="distro-track">
+            <view class="distro-fill" style="width: {{maxColorCount > 0 ? item.count / maxColorCount * 100 : 0}}%;" />
           </view>
           <text class="distro-count">{{item.count}}</text>
         </view>
       </view>
     </view>
 
-    <!-- 年龄段分布 -->
-    <view class="card distro-card">
-      <text class="section-title">年龄分布</text>
+    <!-- 性别分布 -->
+    <view class="distro-card distro-card--gender">
+      <view class="distro-head">
+        <text class="distro-title">性别分布</text>
+        <text class="distro-sub">不含已领养 / 去喵星</text>
+      </view>
+      <view class="distro-list">
+        <view class="distro-item" wx:for="{{catsByGender}}" wx:key="name">
+          <text class="distro-name">{{item.label}}</text>
+          <view class="distro-track">
+            <view class="distro-fill" style="width: {{maxGenderCount > 0 ? item.count / maxGenderCount * 100 : 0}}%;" />
+          </view>
+          <text class="distro-count">{{item.count}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 年龄分布 -->
+    <view class="distro-card distro-card--age">
+      <view class="distro-head">
+        <text class="distro-title">年龄分布</text>
+        <text class="distro-sub">按档案登记年龄估算</text>
+      </view>
       <view class="distro-list">
         <view class="distro-item" wx:for="{{catsByAge}}" wx:key="name">
           <text class="distro-name">{{item.label}}</text>
-          <view class="distro-bar-bg">
-            <view class="distro-bar-fill age-bar" style="width: {{maxAgeCount > 0 ? item.count / maxAgeCount * 100 : 0}}%;" />
+          <view class="distro-track">
+            <view class="distro-fill" style="width: {{maxAgeCount > 0 ? item.count / maxAgeCount * 100 : 0}}%;" />
           </view>
           <text class="distro-count">{{item.count}}</text>
         </view>
       </view>
     </view>
 
-    <!-- 特殊状态猫咪 -->
-    <view class="card distro-card">
-      <text class="section-title">其他状态</text>
-      <view class="distro-list">
-        <view class="distro-item special-item">
-          <text class="distro-name">已领养</text>
-          <view class="distro-bar-bg">
-            <view class="distro-bar-fill special-bar" style="width: {{maxSpecialCount > 0 ? adoptedCount / maxSpecialCount * 100 : 0}}%;" />
-          </view>
-          <text class="distro-count">{{adoptedCount}}</text>
-        </view>
-        <view class="distro-item special-item">
-          <text class="distro-name">去喵星</text>
-          <view class="distro-bar-bg">
-            <view class="distro-bar-fill special-bar" style="width: {{maxSpecialCount > 0 ? passedAwayCount / maxSpecialCount * 100 : 0}}%;" />
-          </view>
-          <text class="distro-count">{{passedAwayCount}}</text>
-        </view>
-        <view class="distro-item special-item">
-          <text class="distro-name">失踪</text>
-          <view class="distro-bar-bg">
-            <view class="distro-bar-fill special-bar" style="width: {{maxSpecialCount > 0 ? missingCount / maxSpecialCount * 100 : 0}}%;" />
-          </view>
-          <text class="distro-count">{{missingCount}}</text>
-        </view>
+    <!-- 其他状态 -->
+    <view class="status-card">
+      <view class="status-item">
+        <text class="status-num">{{adoptedCount}}</text>
+        <text class="status-label">已领养</text>
+      </view>
+      <view class="status-divider" />
+      <view class="status-item">
+        <text class="status-num">{{passedAwayCount}}</text>
+        <text class="status-label">去喵星</text>
+      </view>
+      <view class="status-divider" />
+      <view class="status-item">
+        <text class="status-num">{{missingCount}}</text>
+        <text class="status-label">暂失踪</text>
       </view>
     </view>
 
     <!-- 统计说明 -->
     <view class="stats-note">
-      <text>* 以上数据均基于在平台登记的数据进行统计。除「累计记录」及「其他状态」外，以上统计均不包含已领养、去喵星、失踪的猫咪</text>
+      <text>* 数据基于平台登记档案统计；除「累计记录」「其他状态」外，均不含已领养、去喵星、失踪的猫咪</text>
     </view>
 
-    <!-- 底部安全区 -->
     <view style="height: 40rpx;" />
 
   </block>

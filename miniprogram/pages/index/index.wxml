@@ -1,21 +1,31 @@
 <!--
   首页 — 紫喵园
-  1. 轮播头图
-  2. 今日猫咪推荐
-  3. 快捷入口
+  1. 问候 + 头图
+  2. 快捷入口（由后台 settings 动态决定显示哪些）
+  3. 今日猫咪推荐
 -->
-<view class="page-container">
+<view class="page-container home-page">
 
-  <!-- ==================== 轮播头图 ==================== -->
-  <!-- 加载占位：预留头图空间，避免加载完成后整体内容下移 -->
-  <view wx:if="{{bannersLoading}}" class="banner-swiper banner-placeholder" />
+  <!-- ==================== 问候 ==================== -->
+  <view class="home-head">
+    <view class="home-head__text">
+      <text class="home-head__title">{{greeting}}，猫友</text>
+      <text class="home-head__sub">今天也去和猫咪打个招呼吧</text>
+    </view>
+    <view class="brand-avatar" bind:tap="onTapProfile">
+      <image class="brand-avatar__img" src="{{userAvatar || '/images/avatar.png'}}" mode="aspectFill" binderror="onAvatarError" />
+    </view>
+  </view>
+
+  <!-- ==================== 头图 ==================== -->
+  <view wx:if="{{bannersLoading}}" class="hero hero--skeleton" />
 
   <swiper
     wx:elif="{{banners.length > 0}}"
-    class="banner-swiper"
+    class="hero-swiper"
     indicator-dots
-    indicator-color="rgba(255,255,255,0.5)"
-    indicator-active-color="#ffffff"
+    indicator-color="rgba(255,255,255,0.45)"
+    indicator-active-color="rgba(255,255,255,0.95)"
     autoplay
     circular
     interval="{{4000}}"
@@ -23,7 +33,7 @@
   >
     <swiper-item wx:for="{{banners}}" wx:key="_id">
       <image
-        class="banner-img"
+        class="hero-img"
         src="{{item.src}}"
         mode="aspectFill"
         bind:tap="onTapBanner"
@@ -32,77 +42,84 @@
     </swiper-item>
   </swiper>
 
-  <!-- ==================== 今日猫咪推荐 ==================== -->
-  <view class="section">
-    <view class="section-header flex-between">
-      <view class="section-title flex-row">
-        <image class="section-title-icon" src="/images/icons/cloud.sun@4x.png" mode="heightFix" />
-        <text>今日猫咪推荐</text>
-      </view>
-      <text class="section-more" bind:tap="onTapAllCats">查看全部 ›</text>
+  <view wx:else class="hero hero--fallback pressable" bind:tap="onTapAllCats">
+    <view class="hero--fallback__copy">
+      <text class="hero--fallback__label">校园猫谱</text>
+      <text class="hero--fallback__title">去认识校园里的猫</text>
+      <text class="hero--fallback__sub">查看全部猫咪档案</text>
     </view>
+    <view class="hero--fallback__mark">
+      <image class="hero--fallback__logo" src="/images/zimiaoyuan.jpg" mode="aspectFill" />
+    </view>
+  </view>
 
-    <!-- 加载骨架：模拟猫咪卡片布局，与真实猫卡同尺寸，避免加载后内容位移 -->
-    <block wx:if="{{loading}}">
-      <view class="cat-card-skeleton" wx:for="{{[1,2]}}" wx:key="*this">
-        <view class="sk-avatar" />
+  <!-- ==================== 快捷入口（后台开关控制） ==================== -->
+  <view class="quick">
+    <view
+      class="quick__item pressable"
+      wx:for="{{quickEntries}}"
+      wx:key="label"
+      data-url="{{item.url}}"
+      bind:tap="onTapEntry"
+    >
+      <view class="icon-chip tone-{{item.tone}}">
+        <image class="icon-chip__img" src="{{item.iconSrc}}" mode="aspectFit" />
+      </view>
+      <text class="quick__label">{{item.label}}</text>
+    </view>
+  </view>
+
+  <!-- ==================== 今日猫咪推荐 ==================== -->
+  <view class="section-head">
+    <view class="section-head__title">
+      今日推荐
+      <!-- <text class="section-head__count">每天换一批</text> -->
+    </view>
+    <view class="section-head__more" bind:tap="onTapAllCats">
+      全部
+      <text class="more-arrow">›</text>
+    </view>
+  </view>
+
+  <!-- 加载骨架 -->
+  <block wx:if="{{loading}}">
+    <view class="cat-grid">
+      <view class="sk-card" wx:for="{{[1,2]}}" wx:key="*this">
+        <view class="sk-cover" />
         <view class="sk-body">
           <view class="sk-line sk-name" />
-          <view class="sk-line sk-desc" />
-          <view class="sk-line sk-loc" />
-          <view class="sk-line sk-footer" />
+          <view class="sk-line sk-meta" />
+          <view class="sk-line sk-foot" />
         </view>
       </view>
-    </block>
-
-    <!-- 错误 -->
-    <view wx:elif="{{error}}" class="error-wrapper">
-      <van-empty description="{{error}}" />
-      <view class="retry-btn" bind:tap="loadFeaturedCats">点击重试</view>
     </view>
+  </block>
 
-    <!-- 猫咪卡片列表 -->
-    <block wx:elif="{{featuredCats.length > 0}}">
-      <cat-card
+  <!-- 错误 -->
+  <view wx:elif="{{error}}" class="error-wrapper">
+    <van-empty description="{{error}}" />
+    <view class="retry-btn" bind:tap="loadFeaturedCats">点击重试</view>
+  </view>
+
+  <!-- 猫咪卡片 -->
+  <block wx:elif="{{featuredCats.length > 0}}">
+    <view class="cat-grid">
+      <view
+        class="cat-grid__item"
         wx:for="{{featuredCats}}"
         wx:key="_id"
-        cat="{{item}}"
-        showRecentTime="{{true}}"
-        showLocation="{{false}}"
-      />
-    </block>
-
-    <!-- 空状态 -->
-    <view class="empty-state" wx:else>
-      <text class="empty-icon">🐱</text>
-      <text class="empty-text">还没有猫咪档案，快来发现第一只猫吧！</text>
-    </view>
-  </view>
-
-  <!-- ==================== 快捷入口 ==================== -->
-  <view class="section">
-    <view class="section-header">
-      <view class="section-title flex-row">
-        <image class="section-title-icon" src="/images/icons/camera.viewfinder@4x.png" mode="heightFix" />
-        <text>快捷入口</text>
-      </view>
-    </view>
-
-    <view class="quick-entries">
-      <view
-        class="entry-item card flex-column flex-center"
-        wx:for="{{quickEntries}}"
-        wx:key="label"
-        data-url="{{item.url}}"
-        bind:tap="onTapEntry"
       >
-        <text class="entry-icon">{{item.icon}}</text>
-        <text class="entry-label">{{item.label}}</text>
+        <cat-card cat="{{item}}" showLocation="{{false}}" />
       </view>
     </view>
+  </block>
+
+  <!-- 空状态 -->
+  <view wx:else class="empty-state">
+    <image class="empty-img" src="/images/icons/soft/archive.png" mode="aspectFit" />
+    <text class="empty-text">还没有猫咪档案，快来发现第一只猫吧</text>
   </view>
 
-  <!-- 底部安全区 -->
   <view class="safe-bottom-spacer" />
 
   <!-- ==================== 科普弹窗 ==================== -->

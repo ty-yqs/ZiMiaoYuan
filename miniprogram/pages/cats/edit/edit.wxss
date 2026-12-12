@@ -154,7 +154,7 @@
   line-height: 96rpx;
   font-size: var(--font-lg);
   font-weight: 600;
-  color: #fff;
+  color: var(--color-text-inverse);
   background: var(--color-primary);
   border-radius: 48rpx;
   border: none;
@@ -176,7 +176,7 @@
 
 .picker-panel {
   width: 100%;
-  background: #fff;
+  background: var(--color-text-inverse);
   border-radius: 24rpx 24rpx 0 0;
   padding-bottom: env(safe-area-inset-bottom);
   max-height: 60vh;
@@ -314,7 +314,7 @@
 }
 
 .rel-mgmt-delete:active {
-  color: #e74c3c;
+  color: var(--color-danger);
 }
 
 .rel-pending-add {
@@ -550,7 +550,7 @@
 
 .rel-direction-switch text.active {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
 
@@ -579,7 +579,7 @@
   line-height: 80rpx;
   font-size: var(--font-md);
   font-weight: 600;
-  color: #fff;
+  color: var(--color-text-inverse);
   background: var(--color-primary);
   border-radius: 40rpx;
   border: none;
@@ -587,6 +587,6 @@
 }
 
 .rel-submit-btn[disabled] {
-  background: #ddd;
-  color: #999;
+  background: var(--color-bg-warm);
+  color: var(--color-text-hint);
 }

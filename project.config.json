@@ -48,7 +48,7 @@
   },
   "appid": "wxb9178a006765208c",
   "projectname": "SUATCat",
-  "libVersion": "2.20.1",
+  "libVersion": "3.17.5",
   "cloudfunctionTemplateRoot": "cloudfunctionTemplate/",
   "condition": {
     "search": {

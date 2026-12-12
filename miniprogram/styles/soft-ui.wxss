@@ -1,0 +1,288 @@
+/**
+ * 紫喵园 · 柔光组件
+ *
+ * 只提供可复用的「轻质感」基础件：
+ * 微凸起卡片、浅内凹、胶囊、图标块、页面头、列表行。
+ * 页面自己的业务样式仍放在各自 .wxss 里。
+ */
+
+/* ========== 微凸起卡片 ========== */
+.soft-card {
+  background: var(--color-bg-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.soft-card-sm {
+  background: var(--color-bg-card);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.soft-card-flat {
+  background: var(--color-bg-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-xs);
+}
+
+/* ========== 浅内凹 ========== */
+.soft-inset {
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-inset);
+}
+
+/* ========== 胶囊 ========== */
+.soft-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  height: 48rpx;
+  padding: 0 24rpx;
+  border-radius: var(--radius-chip);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-xs);
+  font-size: 22rpx;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.soft-pill--active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-dark);
+  box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.7);
+}
+
+.soft-pill--inset {
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-inset-soft);
+  color: var(--color-text-hint);
+}
+
+/* ========== 图标块 ========== */
+.icon-chip {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.icon-chip__img {
+  width: 40rpx;
+  height: 40rpx;
+}
+
+.icon-chip--sm {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 24rpx;
+}
+
+.icon-chip--sm .icon-chip__img {
+  width: 32rpx;
+  height: 32rpx;
+}
+
+.tone-lilac { background: var(--color-primary-soft); }
+.tone-sage { background: var(--color-sage-soft); }
+.tone-blue { background: var(--color-blue-soft); }
+.tone-butter { background: var(--color-butter-soft); }
+.tone-blush { background: var(--color-blush-soft); }
+
+/* ========== 按钮 ========== */
+.soft-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 92rpx;
+  border-radius: var(--radius-chip);
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: 28rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+  box-shadow:
+    0 14rpx 28rpx rgba(117, 101, 132, 0.24),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.soft-btn:active {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+
+.soft-btn--ghost {
+  background: var(--color-bg-card);
+  color: var(--color-primary-dark);
+  box-shadow: var(--shadow-card);
+}
+
+.soft-btn--disabled {
+  opacity: 0.45;
+}
+
+/* ========== 页面头 ========== */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 24rpx var(--page-x) 28rpx;
+}
+
+.page-head__title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 52rpx;
+  font-weight: 500;
+  letter-spacing: 3rpx;
+  line-height: 1.25;
+  color: var(--color-text-primary);
+}
+
+.page-head__sub {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  letter-spacing: 1rpx;
+  color: var(--color-text-hint);
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 46rpx;
+  padding: 0 22rpx;
+  border-radius: var(--radius-chip);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-dark);
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+  box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.55);
+  margin-top: 10rpx;
+  flex-shrink: 0;
+}
+
+/* ========== 区块标题 ========== */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 36rpx var(--page-x) 20rpx;
+}
+
+.section-head__title {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  font-family: var(--font-display);
+  font-size: 30rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
+  color: var(--color-text-primary);
+}
+
+.section-head__count {
+  font-family: var(--font-body);
+  font-size: 20rpx;
+  color: var(--color-text-hint);
+}
+
+.section-head__more {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 22rpx;
+  color: var(--color-primary-dark);
+}
+
+/* ========== 列表行 ========== */
+.soft-row {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 28rpx var(--spacing-md);
+  background: var(--color-bg-card);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.soft-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.soft-row__title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.soft-row__desc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: var(--color-text-hint);
+}
+
+.soft-row__arrow {
+  width: 32rpx;
+  height: 32rpx;
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+/* ========== 空 / 加载状态 ========== */
+.state-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 160rpx var(--page-x);
+  gap: 20rpx;
+}
+
+.state-block__text {
+  font-size: 24rpx;
+  color: var(--color-text-hint);
+  letter-spacing: 1rpx;
+}
+
+/* ========== 轻微按压 ========== */
+.pressable {
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pressable:active {
+  transform: scale(0.985);
+  box-shadow: var(--shadow-xs);
+}
+
+/* ========== 底部安全区 ========== */
+.safe-bottom-spacer {
+  height: var(--tab-bar-space);
+}
+
+
+/* ========== 两列猫咪卡片 ========== */
+.cat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20rpx;
+  padding: 0 var(--page-x);
+}
+
+.cat-grid__item {
+  min-width: 0;
+  display: flex;
+}
+
+.cat-grid__item cat-card {
+  display: block;
+  width: 100%;
+}
