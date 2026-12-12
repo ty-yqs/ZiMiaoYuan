@@ -103,7 +103,7 @@
     <view class="distro-card distro-card--gender">
       <view class="distro-head">
         <text class="distro-title">性别分布</text>
-        <text class="distro-sub">不含已领养 / 去喵星</text>
+        <text class="distro-sub">不含已领养 / 去喵星 / 失踪</text>
       </view>
       <view class="distro-list">
         <view class="distro-item" wx:for="{{catsByGender}}" wx:key="name">
