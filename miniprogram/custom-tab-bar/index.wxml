@@ -1,5 +1,6 @@
 <!-- 自定义底部标签栏：纯图标，中央圆钮垂直居中 -->
 <view class="tabbar">
+  <view class="tabbar__glass" />
   <block wx:for="{{list}}" wx:key="pagePath">
     <view
       wx:if="{{item.pagePath !== '/pages/feed/feed' || feedOpen}}"
